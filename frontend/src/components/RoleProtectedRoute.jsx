@@ -13,7 +13,7 @@ function RoleProtectedRoute({ children, allowedRole }) {
 
   try {
     user = JSON.parse(userData);
-  } catch (e) {
+  } catch {
     // If JSON parse fails → force logout
     localStorage.clear();
     return <Navigate to="/" replace />;

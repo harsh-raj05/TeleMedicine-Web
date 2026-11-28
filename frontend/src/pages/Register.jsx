@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
+import { Loader2, AlertCircle } from "lucide-react";
+import WaitNotice from "../components/WaitNotice";
 
 const SPECIALIZATIONS = [
   { value: "general-physician", label: "General Physician" },
@@ -30,6 +32,8 @@ function Register() {
     workingExperience: "",
   });
   const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const navigate = useNavigate();
 
   const validate = () => {
@@ -92,10 +96,14 @@ function Register() {
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: "" }));
     }
+    if (errorMessage) {
+      setErrorMessage("");
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage("");
 
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -119,33 +127,46 @@ function Register() {
     }
 
     try {
+      setLoading(true);
       await api.post("/auth/register", submitData);
       alert("Registration successful! Redirecting to login...");
       navigate("/login");
     } catch (err) {
-      alert(err.response?.data?.message || "Registration failed");
+      const msg = err.response?.data?.message || "Registration failed. Please check your details and try again.";
+      setErrorMessage(msg);
+      alert(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div className="min-h-screen flex justify-center items-center bg-linear-to-br from-indigo-100 to-blue-200 px-4 py-8">
-      <div className="bg-white p-10 rounded-2xl shadow-lg w-full max-w-md my-auto">
+      <div className="bg-white p-8 sm:p-10 rounded-2xl shadow-lg w-full max-w-md my-auto border border-gray-100">
         <h2 className="text-3xl font-bold text-center text-indigo-700 mb-2">
           Create Account
         </h2>
-        <p className="text-center text-gray-500 mb-6">
+        <p className="text-center text-gray-500 mb-6 text-sm">
           Join the TeleHealth platform
         </p>
+
+        {errorMessage && (
+          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+            <AlertCircle size={16} className="text-red-500 flex-shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {/* Full Name */}
           <div>
             <input
               name="name"
+              disabled={loading}
               placeholder="Full Name"
               value={form.name}
               onChange={handleChange}
-              className={`w-full border p-3 rounded-lg outline-none transition ${
+              className={`w-full border p-3 rounded-lg outline-none transition disabled:opacity-60 ${
                 errors.name
                   ? "border-red-500 ring-1 ring-red-500"
                   : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -163,10 +184,11 @@ function Register() {
             <input
               name="email"
               type="email"
+              disabled={loading}
               placeholder="Email"
               value={form.email}
               onChange={handleChange}
-              className={`w-full border p-3 rounded-lg outline-none transition ${
+              className={`w-full border p-3 rounded-lg outline-none transition disabled:opacity-60 ${
                 errors.email
                   ? "border-red-500 ring-1 ring-red-500"
                   : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -184,10 +206,11 @@ function Register() {
             <input
               name="password"
               type="password"
-              placeholder="Password"
+              disabled={loading}
+              placeholder="Password (minimum 6 characters)"
               value={form.password}
               onChange={handleChange}
-              className={`w-full border p-3 rounded-lg outline-none transition ${
+              className={`w-full border p-3 rounded-lg outline-none transition disabled:opacity-60 ${
                 errors.password
                   ? "border-red-500 ring-1 ring-red-500"
                   : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -204,9 +227,10 @@ function Register() {
           <div>
             <select
               name="role"
+              disabled={loading}
               value={form.role}
               onChange={handleChange}
-              className={`w-full border p-3 rounded-lg outline-none transition ${
+              className={`w-full border p-3 rounded-lg outline-none transition disabled:opacity-60 ${
                 errors.role
                   ? "border-red-500 ring-1 ring-red-500"
                   : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -228,9 +252,10 @@ function Register() {
             <div>
               <select
                 name="specialization"
+                disabled={loading}
                 value={form.specialization}
                 onChange={handleChange}
-                className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition ${
+                className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition disabled:opacity-60 ${
                   errors.specialization
                     ? "border-red-500 ring-1 ring-red-500"
                     : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -258,10 +283,11 @@ function Register() {
                 <input
                   name="contactNumber"
                   type="tel"
+                  disabled={loading}
                   placeholder="Contact Number"
                   value={form.contactNumber}
                   onChange={handleChange}
-                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition ${
+                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition disabled:opacity-60 ${
                     errors.contactNumber
                       ? "border-red-500 ring-1 ring-red-500"
                       : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -277,10 +303,11 @@ function Register() {
               <div>
                 <input
                   name="degreeQualification"
+                  disabled={loading}
                   placeholder="Degree Qualification (e.g., MBBS, MD)"
                   value={form.degreeQualification}
                   onChange={handleChange}
-                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition ${
+                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition disabled:opacity-60 ${
                     errors.degreeQualification
                       ? "border-red-500 ring-1 ring-red-500"
                       : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -296,10 +323,11 @@ function Register() {
               <div>
                 <input
                   name="workingExperience"
+                  disabled={loading}
                   placeholder="Working Experience (e.g., 5 years)"
                   value={form.workingExperience}
                   onChange={handleChange}
-                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition ${
+                  className={`w-full border p-3 rounded-lg outline-none bg-indigo-50 transition disabled:opacity-60 ${
                     errors.workingExperience
                       ? "border-red-500 ring-1 ring-red-500"
                       : "border-gray-300 focus:ring-2 focus:ring-indigo-500"
@@ -314,14 +342,30 @@ function Register() {
             </>
           )}
 
+          {/* Wait notice while registering */}
+          <WaitNotice
+            loading={loading}
+            title="Creating your account..."
+            initialMessage="Setting up your healthcare profile on the server..."
+            slowMessage="Connecting to cloud server... The server is waking up from idle, which may take 20–40 seconds. Please keep this tab open."
+          />
+
           <button
             type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-lg font-semibold shadow-md transition cursor-pointer mt-2"
+            disabled={loading}
+            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white py-3 rounded-lg font-semibold shadow-md transition cursor-pointer mt-2 flex items-center justify-center gap-2"
           >
-            Register
+            {loading ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                <span>Creating Account...</span>
+              </>
+            ) : (
+              <span>Register</span>
+            )}
           </button>
 
-          <p className="text-center text-gray-600 pt-2">
+          <p className="text-center text-gray-600 pt-2 text-sm">
             Already have an account?
             <Link className="text-indigo-600 ml-1 hover:underline" to="/login">
               Login here

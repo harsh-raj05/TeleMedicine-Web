@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import DoctorDescriptionPopup from "../components/DoctorDescriptionPopup";
+import WaitNotice from "../components/WaitNotice";
 
 const SPECIALIZATIONS = [
   { value: "general-physician", label: "General Physician" },
@@ -138,6 +139,7 @@ function BookAppointment() {
   const [customTime, setCustomTime] = useState("");
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
   const navigate = useNavigate();
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -151,6 +153,7 @@ function BookAppointment() {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        setLoadingDoctors(true);
         const docRes = await api.get("/auth/doctors");
         setDoctors(docRes.data);
         setFilteredDoctors(docRes.data);
@@ -159,6 +162,8 @@ function BookAppointment() {
         setRatings(ratingsRes.data);
       } catch (err) {
         console.error("Failed to load doctors:", err);
+      } finally {
+        setLoadingDoctors(false);
       }
     };
     fetchData();
@@ -328,6 +333,14 @@ function BookAppointment() {
           </div>
         )}
 
+        {/* Loading doctors notice */}
+        <WaitNotice
+          loading={loadingDoctors}
+          title="Loading doctor schedules..."
+          initialMessage="Fetching available doctors and clinic appointment slots from the server..."
+          slowMessage="Connecting to cloud server... The server is waking up from idle, which may take 20–40 seconds. Please wait."
+        />
+
         <form onSubmit={handleSubmit} className="space-y-7" noValidate>
           {/* Doctor Filtering & Selection */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -358,11 +371,10 @@ function BookAppointment() {
               <select
                 value={form.doctor || ""}
                 onChange={handleDoctorSelect}
-                className={`w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-800 text-sm ${
-                  errors.doctor
-                    ? "border-red-500 bg-red-50/50 ring-1 ring-red-400"
-                    : "border-gray-300 bg-gray-50/80 hover:bg-white"
-                }`}
+                className={`w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-800 text-sm ${errors.doctor
+                  ? "border-red-500 bg-red-50/50 ring-1 ring-red-400"
+                  : "border-gray-300 bg-gray-50/80 hover:bg-white"
+                  }`}
                 disabled={filteredDoctors.length === 0}
               >
                 <option value="">-- Choose a Doctor --</option>
@@ -457,30 +469,26 @@ function BookAppointment() {
                     key={d.iso}
                     type="button"
                     onClick={() => handleDateSelect(d.iso)}
-                    className={`flex-shrink-0 w-20 py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer select-none text-center ${
-                      isSelected
-                        ? "bg-gradient-to-b from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/30 scale-105 ring-2 ring-blue-500 ring-offset-2"
-                        : "bg-gray-50/80 hover:bg-blue-50/50 border border-gray-200 text-gray-700 hover:border-blue-300"
-                    }`}
+                    className={`flex-shrink-0 w-20 py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer select-none text-center ${isSelected
+                      ? "bg-gradient-to-b from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/30 scale-105 ring-2 ring-blue-500 ring-offset-2"
+                      : "bg-gray-50/80 hover:bg-blue-50/50 border border-gray-200 text-gray-700 hover:border-blue-300"
+                      }`}
                   >
                     <span
-                      className={`text-[11px] font-bold uppercase tracking-wider mb-1 ${
-                        isSelected ? "text-blue-100" : d.isToday ? "text-blue-600" : "text-gray-500"
-                      }`}
+                      className={`text-[11px] font-bold uppercase tracking-wider mb-1 ${isSelected ? "text-blue-100" : d.isToday ? "text-blue-600" : "text-gray-500"
+                        }`}
                     >
                       {d.dayLabel}
                     </span>
                     <span
-                      className={`text-xl font-extrabold leading-tight ${
-                        isSelected ? "text-white" : "text-gray-900"
-                      }`}
+                      className={`text-xl font-extrabold leading-tight ${isSelected ? "text-white" : "text-gray-900"
+                        }`}
                     >
                       {d.dateNumber}
                     </span>
                     <span
-                      className={`text-[11px] font-medium mt-0.5 ${
-                        isSelected ? "text-blue-100" : "text-gray-500"
-                      }`}
+                      className={`text-[11px] font-medium mt-0.5 ${isSelected ? "text-blue-100" : "text-gray-500"
+                        }`}
                     >
                       {d.monthName}
                     </span>
@@ -533,11 +541,10 @@ function BookAppointment() {
               <button
                 type="button"
                 onClick={() => setActiveTimePeriod("all")}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer ${
-                  activeTimePeriod === "all"
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
+                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer ${activeTimePeriod === "all"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
               >
                 All Slots
               </button>
@@ -545,11 +552,10 @@ function BookAppointment() {
               <button
                 type="button"
                 onClick={() => setActiveTimePeriod("morning")}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  activeTimePeriod === "morning"
-                    ? "bg-amber-500 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
+                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTimePeriod === "morning"
+                  ? "bg-amber-500 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
               >
                 <Sunrise size={14} /> Morning
               </button>
@@ -557,11 +563,10 @@ function BookAppointment() {
               <button
                 type="button"
                 onClick={() => setActiveTimePeriod("afternoon")}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  activeTimePeriod === "afternoon"
-                    ? "bg-orange-500 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
+                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTimePeriod === "afternoon"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
               >
                 <Sun size={14} /> Afternoon
               </button>
@@ -569,11 +574,10 @@ function BookAppointment() {
               <button
                 type="button"
                 onClick={() => setActiveTimePeriod("evening")}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  activeTimePeriod === "evening"
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
+                className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTimePeriod === "evening"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
               >
                 <Moon size={14} /> Evening
               </button>
@@ -597,13 +601,12 @@ function BookAppointment() {
                           type="button"
                           disabled={passed}
                           onClick={() => handleTimeSelect(slot)}
-                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                            passed
-                              ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
-                              : isSelected
+                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${passed
+                            ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
+                            : isSelected
                               ? "bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-2 ring-blue-500 ring-offset-1 font-bold"
                               : "bg-gray-50/80 hover:bg-blue-50/60 border border-gray-200 text-gray-700 hover:border-blue-400"
-                          }`}
+                            }`}
                         >
                           {isSelected && <Check size={12} className="stroke-[3]" />}
                           <span>{slot}</span>
@@ -630,13 +633,12 @@ function BookAppointment() {
                           type="button"
                           disabled={passed}
                           onClick={() => handleTimeSelect(slot)}
-                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                            passed
-                              ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
-                              : isSelected
+                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${passed
+                            ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
+                            : isSelected
                               ? "bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-2 ring-blue-500 ring-offset-1 font-bold"
                               : "bg-gray-50/80 hover:bg-blue-50/60 border border-gray-200 text-gray-700 hover:border-blue-400"
-                          }`}
+                            }`}
                         >
                           {isSelected && <Check size={12} className="stroke-[3]" />}
                           <span>{slot}</span>
@@ -663,13 +665,12 @@ function BookAppointment() {
                           type="button"
                           disabled={passed}
                           onClick={() => handleTimeSelect(slot)}
-                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                            passed
-                              ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
-                              : isSelected
+                          className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${passed
+                            ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed opacity-50"
+                            : isSelected
                               ? "bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-2 ring-blue-500 ring-offset-1 font-bold"
                               : "bg-gray-50/80 hover:bg-blue-50/60 border border-gray-200 text-gray-700 hover:border-blue-400"
-                          }`}
+                            }`}
                         >
                           {isSelected && <Check size={12} className="stroke-[3]" />}
                           <span>{slot}</span>
@@ -727,11 +728,10 @@ function BookAppointment() {
                 if (errors.reason) setErrors((prev) => ({ ...prev, reason: "" }));
                 if (errorMsg) setErrorMsg("");
               }}
-              className={`w-full border p-3.5 rounded-xl h-24 focus:ring-2 focus:ring-blue-500 outline-none resize-none text-sm transition ${
-                errors.reason
-                  ? "border-red-500 bg-red-50/50 ring-1 ring-red-400"
-                  : "border-gray-300 bg-gray-50/80 hover:bg-white"
-              }`}
+              className={`w-full border p-3.5 rounded-xl h-24 focus:ring-2 focus:ring-blue-500 outline-none resize-none text-sm transition ${errors.reason
+                ? "border-red-500 bg-red-50/50 ring-1 ring-red-400"
+                : "border-gray-300 bg-gray-50/80 hover:bg-white"
+                }`}
             />
             {errors.reason && (
               <p className="text-xs text-red-500 mt-1 font-medium">{errors.reason}</p>
@@ -760,6 +760,14 @@ function BookAppointment() {
               </div>
             </div>
           )}
+
+          {/* Submitting notice */}
+          <WaitNotice
+            loading={submitting}
+            title="Securing your appointment..."
+            initialMessage="Booking your slot with the doctor and notifying the clinic..."
+            slowMessage="Connecting to cloud server... The server is recording your appointment. Please do not refresh."
+          />
 
           {/* Submit Button */}
           <button

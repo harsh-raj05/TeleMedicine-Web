@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Star } from "lucide-react";
+import { Star, Loader2 } from "lucide-react";
 import api from "../services/api";
+import WaitNotice from "./WaitNotice";
 
 function RatingModal({ isOpen, onClose, appointment, onSuccess }) {
     const [rating, setRating] = useState(0);
@@ -78,20 +79,36 @@ function RatingModal({ isOpen, onClose, appointment, onSuccess }) {
                     className="w-full border p-3 rounded-lg h-28 focus:ring-2 focus:ring-blue-500 outline-none resize-none mb-6"
                 />
 
+                {/* Wait notice */}
+                <WaitNotice
+                    loading={loading}
+                    title="Submitting your review..."
+                    initialMessage={`Saving your feedback for Dr. ${appointment.doctor.name}...`}
+                    slowMessage="Connecting to cloud server... Recording feedback may take a few moments. Please wait."
+                />
+
                 {/* Buttons */}
                 <div className="flex gap-3">
                     <button
                         onClick={onClose}
-                        className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-3 rounded-lg font-medium transition"
+                        disabled={loading}
+                        className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-3 rounded-lg font-medium transition disabled:opacity-50"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleSubmit}
                         disabled={loading}
-                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition disabled:opacity-50"
+                        className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-3 rounded-lg font-medium transition disabled:opacity-50 flex items-center justify-center gap-2"
                     >
-                        {loading ? "Submitting..." : "Submit Review"}
+                        {loading ? (
+                            <>
+                                <Loader2 size={16} className="animate-spin" />
+                                <span>Submitting...</span>
+                            </>
+                        ) : (
+                            <span>Submit Review</span>
+                        )}
                     </button>
                 </div>
 

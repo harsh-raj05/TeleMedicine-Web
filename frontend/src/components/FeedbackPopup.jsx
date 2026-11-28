@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Star, X } from "lucide-react";
+import { Star, X, Loader2 } from "lucide-react";
 import api from "../services/api";
 
 function FeedbackPopup({ isOpen, onClose, doctorId, doctorName }) {
@@ -70,7 +70,10 @@ function FeedbackPopup({ isOpen, onClose, doctorId, doctorName }) {
                 {/* Reviews List */}
                 <div className="flex-1 overflow-y-auto space-y-3">
                     {loading ? (
-                        <p className="text-center text-gray-500 py-8">Loading reviews...</p>
+                        <div className="flex flex-col items-center justify-center gap-2 text-gray-500 py-10">
+                            <Loader2 size={22} className="animate-spin text-blue-600" />
+                            <span className="text-sm font-medium">Loading doctor reviews from server...</span>
+                        </div>
                     ) : reviews.length === 0 ? (
                         <p className="text-center text-gray-500 py-8">No reviews yet</p>
                     ) : (

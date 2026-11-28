@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import { Star, MessageSquare } from "lucide-react";
+import { Star, MessageSquare, Loader2 } from "lucide-react";
 import io from "socket.io-client";
 import api from "../services/api";
 import RatingModal from "../components/RatingModal";
 import ChatBox from "../components/ChatBox";
+import WaitNotice from "../components/WaitNotice";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -13,28 +14,36 @@ function PatientDashboard() {
   const [ratingModal, setRatingModal] = useState({ open: false, appointment: null });
   const [chatDoctor, setChatDoctor] = useState(null);
   const [unreadCounts, setUnreadCounts] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [downloadingPdfId, setDownloadingPdfId] = useState(null);
   const socketRef = useRef(null);
 
   const user = JSON.parse(localStorage.getItem("user"));
-  const token = localStorage.getItem("token");
 
   const fetchAppointments = async () => {
-    const res = await api.get(`/appointments/${user.id}`);
-    setAppointments(res.data.appointments);
+    try {
+      setLoading(true);
+      const res = await api.get(`/appointments/${user.id}`);
+      setAppointments(res.data.appointments);
 
-    // Check which appointments have been reviewed
-    const reviewed = {};
-    for (const apt of res.data.appointments) {
-      if (apt.status === "approved") {
-        try {
-          const checkRes = await api.get(`/reviews/check/${apt._id}`);
-          reviewed[apt._id] = checkRes.data.reviewed;
-        } catch {
-          reviewed[apt._id] = false;
+      // Check which appointments have been reviewed
+      const reviewed = {};
+      for (const apt of res.data.appointments) {
+        if (apt.status === "approved") {
+          try {
+            const checkRes = await api.get(`/reviews/check/${apt._id}`);
+            reviewed[apt._id] = checkRes.data.reviewed;
+          } catch {
+            reviewed[apt._id] = false;
+          }
         }
       }
+      setReviewedAppointments(reviewed);
+    } catch (err) {
+      console.error("Error fetching patient appointments", err);
+    } finally {
+      setLoading(false);
     }
-    setReviewedAppointments(reviewed);
   };
 
   const fetchUnreadCounts = async () => {
@@ -163,7 +172,16 @@ function PatientDashboard() {
           Your Appointments
         </h2>
 
-        {appointments.length === 0 && (
+        {loading && (
+          <WaitNotice
+            loading={loading}
+            title="Loading your health portal..."
+            initialMessage="Fetching your appointments, doctors, and prescriptions from the server..."
+            slowMessage="Connecting to cloud server... Server is waking up from idle, which may take 20–40 seconds. Please wait."
+          />
+        )}
+
+        {!loading && appointments.length === 0 && (
           <p className="text-gray-600 italic">No appointments yet.</p>
         )}
 
@@ -216,15 +234,25 @@ function PatientDashboard() {
                   </div>
 
                   <button
+                    disabled={downloadingPdfId === a._id}
                     onClick={() => {
+                      setDownloadingPdfId(a._id);
                       const token = localStorage.getItem("token");
                       window.open(
                         `https://telemedicine-web.onrender.com/api/appointments/prescription-pdf/${a._id}?token=${token}`
                       );
+                      setTimeout(() => setDownloadingPdfId(null), 3000);
                     }}
-                    className="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition cursor-pointer"
+                    className="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:bg-blue-400 transition cursor-pointer flex items-center gap-2"
                   >
-                    Download PDF
+                    {downloadingPdfId === a._id ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>Preparing PDF...</span>
+                      </>
+                    ) : (
+                      <span>Download PDF</span>
+                    )}
                   </button>
                 </div>
               ) : (

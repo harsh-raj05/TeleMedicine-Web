@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import io from "socket.io-client";
-import { Send, X, MessageCircle, Paperclip } from "lucide-react";
+import { Send, X, MessageCircle, Paperclip, Loader2 } from "lucide-react";
 import api from "../services/api";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
@@ -10,6 +10,7 @@ function ChatBox({ currentUser, receiver, onClose }) {
     const [newMessage, setNewMessage] = useState("");
     const [socket, setSocket] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [loadingHistory, setLoadingHistory] = useState(true);
     const messagesEndRef = useRef(null);
     const fileInputRef = useRef(null);
 
@@ -24,12 +25,15 @@ function ChatBox({ currentUser, receiver, onClose }) {
         // Fetch Chat History
         const fetchHistory = async () => {
             try {
+                setLoadingHistory(true);
                 const res = await api.get(`/chat/history/${currentUser.id}/${receiver._id}`);
                 setMessages(res.data);
                 // Mark as read on open
                 await api.put("/chat/read", { senderId: receiver._id, receiverId: currentUser.id });
             } catch (err) {
                 console.error("Error fetching chat history", err);
+            } finally {
+                setLoadingHistory(false);
             }
         };
         fetchHistory();
@@ -140,6 +144,17 @@ function ChatBox({ currentUser, receiver, onClose }) {
 
             {/* Messages Area */}
             <div className="flex-1 p-4 overflow-y-auto bg-gray-50 flex flex-col gap-3">
+                {loadingHistory && (
+                    <div className="flex items-center justify-center gap-2 text-xs text-gray-500 py-6">
+                        <Loader2 size={16} className="animate-spin text-blue-600" />
+                        <span>Loading conversation...</span>
+                    </div>
+                )}
+                {!loadingHistory && messages.length === 0 && (
+                    <div className="text-center text-xs text-gray-400 py-8">
+                        No messages yet. Say hello! 👋
+                    </div>
+                )}
                 {messages.map((msg, index) => {
                     const isMe = msg.sender === currentUser.id;
                     return (
@@ -184,6 +199,14 @@ function ChatBox({ currentUser, receiver, onClose }) {
                 })}
                 <div ref={messagesEndRef} />
             </div>
+
+            {/* Uploading indicator */}
+            {isUploading && (
+                <div className="px-4 py-2 bg-blue-50 border-t border-blue-100 flex items-center gap-2 text-xs text-blue-700 font-medium">
+                    <Loader2 size={14} className="animate-spin text-blue-600 flex-shrink-0" />
+                    <span>Uploading file to cloud server, please wait...</span>
+                </div>
+            )}
 
             {/* Input Area */}
             <form onSubmit={sendMessage} className="p-3 bg-white border-t border-gray-100 rounded-b-xl flex gap-2 items-center">

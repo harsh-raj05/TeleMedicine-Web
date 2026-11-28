@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Star, MessageSquare, User, Edit, LogOut, ChevronDown, History } from "lucide-react";
+import { Star, MessageSquare, User, Edit, LogOut, ChevronDown, History, Loader2 } from "lucide-react";
 import io from "socket.io-client";
 import api from "../services/api";
 import EditProfileModal from "../components/EditProfileModal";
 import ChatBox from "../components/ChatBox";
 import PatientHistoryModal from "../components/PatientHistoryModal";
+import WaitNotice from "../components/WaitNotice";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -22,6 +23,9 @@ function DoctorDashboard() {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [selectedPatientHistory, setSelectedPatientHistory] = useState([]);
   const [historyPatient, setHistoryPatient] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [loadingHistoryId, setLoadingHistoryId] = useState(null);
   const dropdownRef = useRef(null);
   const socketRef = useRef(null);
   const navigate = useNavigate();
@@ -42,14 +46,21 @@ function DoctorDashboard() {
     fetchUnreadCounts();
 
     const fetchData = async () => {
-      // Fetch appointments
-      const aptRes = await api.get(`/appointments/${user.id}`);
-      setAppointments(aptRes.data.appointments);
+      try {
+        setLoading(true);
+        // Fetch appointments
+        const aptRes = await api.get(`/appointments/${user.id}`);
+        setAppointments(aptRes.data.appointments);
 
-      // Fetch reviews for this doctor
-      const reviewRes = await api.get(`/reviews/doctor/${user.id}`);
-      setReviews(reviewRes.data.reviews);
-      setAvgRating(reviewRes.data.avgRating);
+        // Fetch reviews for this doctor
+        const reviewRes = await api.get(`/reviews/doctor/${user.id}`);
+        setReviews(reviewRes.data.reviews);
+        setAvgRating(reviewRes.data.avgRating);
+      } catch (err) {
+        console.error("Error fetching doctor data", err);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchData();
 
@@ -83,8 +94,18 @@ function DoctorDashboard() {
   }, [chatPatient]); // Re-run listener logic if chatPatient changes
 
   const updateStatus = async (id, status) => {
-    await api.put(`/appointments/status/${id}`, { status });
-    window.location.reload();
+    try {
+      setActionLoadingId(`${id}-${status}`);
+      await api.put(`/appointments/status/${id}`, { status });
+      setAppointments((prev) =>
+        prev.map((a) => (a._id === id ? { ...a, status } : a))
+      );
+    } catch (err) {
+      console.error("Error updating appointment status", err);
+      alert("Failed to update status. Please try again.");
+    } finally {
+      setActionLoadingId(null);
+    }
   };
 
   const logout = () => {
@@ -97,22 +118,21 @@ function DoctorDashboard() {
   };
 
   const handleViewHistory = async (patient) => {
-    console.log("Fetching history for patient:", patient);
     try {
       if (!patient?._id) {
-        console.error("Patient ID is missing!");
-        alert("Patient ID is error");
+        alert("Patient ID is missing");
         return;
       }
+      setLoadingHistoryId(patient._id);
       const res = await api.get(`/appointments/patient-history/${patient._id}`);
-      console.log("History response:", res.data);
       setSelectedPatientHistory(res.data.history);
       setHistoryPatient(patient);
       setShowHistoryModal(true);
     } catch (err) {
       console.error("Error fetching history", err);
-      console.error("Error response:", err.response);
       alert("Failed to fetch patient history: " + (err.response?.data?.error || err.message));
+    } finally {
+      setLoadingHistoryId(null);
     }
   };
 
@@ -303,6 +323,19 @@ function DoctorDashboard() {
           Patient Appointments
         </h2>
 
+        {loading && (
+          <WaitNotice
+            loading={loading}
+            title="Loading doctor dashboard..."
+            initialMessage="Fetching your scheduled appointments, patient requests, and reviews..."
+            slowMessage="Connecting to cloud server... Server is waking up from idle, which may take 20–40 seconds. Please wait."
+          />
+        )}
+
+        {!loading && appointments.length === 0 && (
+          <p className="text-gray-500 italic">No appointments booked yet.</p>
+        )}
+
         <div className="space-y-6">
           {appointments.map((a) => (
             <div
@@ -342,7 +375,7 @@ function DoctorDashboard() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-3 mt-6 text-sm flex-wrap">
+                <div className="flex gap-3 mt-6 text-sm flex-wrap items-center">
                   {a.status === "approved" && (
                     <>
                       <button
@@ -368,30 +401,57 @@ function DoctorDashboard() {
                       </button>
 
                       <button
+                        disabled={loadingHistoryId === a.patient._id}
                         onClick={() => handleViewHistory(a.patient)}
-                        className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer flex items-center gap-2"
+                        className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-400 cursor-pointer flex items-center gap-2"
                         title="View Medical History"
                       >
-                        <History size={16} /> History
+                        {loadingHistoryId === a.patient._id ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin" />
+                            <span>Loading...</span>
+                          </>
+                        ) : (
+                          <>
+                            <History size={16} />
+                            <span>History</span>
+                          </>
+                        )}
                       </button>
                     </>
                   )}
 
                   {a.status === "pending" && (
                     <button
+                      disabled={actionLoadingId === `${a._id}-approved`}
                       onClick={() => updateStatus(a._id, "approved")}
-                      className="px-4 py-2 rounded bg-green-600 text-white hover:bg-green-700 cursor-pointer"
+                      className="px-4 py-2 rounded bg-green-600 text-white hover:bg-green-700 disabled:bg-green-400 cursor-pointer flex items-center gap-1.5"
                     >
-                      Approve
+                      {actionLoadingId === `${a._id}-approved` ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          <span>Approving...</span>
+                        </>
+                      ) : (
+                        <span>Approve</span>
+                      )}
                     </button>
                   )}
 
                   {a.status !== "cancelled" && (
                     <button
+                      disabled={actionLoadingId === `${a._id}-cancelled`}
                       onClick={() => updateStatus(a._id, "cancelled")}
-                      className="px-4 py-2 rounded bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                      className="px-4 py-2 rounded bg-amber-600 text-white hover:bg-amber-700 disabled:bg-amber-400 cursor-pointer flex items-center gap-1.5"
                     >
-                      Cancel
+                      {actionLoadingId === `${a._id}-cancelled` ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          <span>Cancelling...</span>
+                        </>
+                      ) : (
+                        <span>Cancel</span>
+                      )}
                     </button>
                   )}
 

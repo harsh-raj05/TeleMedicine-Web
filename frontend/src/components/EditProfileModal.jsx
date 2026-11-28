@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { X, Upload, Camera, Save, Loader2 } from "lucide-react";
 import api from "../services/api";
+import WaitNotice from "./WaitNotice";
 
 function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
     const [form, setForm] = useState({
@@ -197,6 +198,14 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
                             className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                     </div>
+
+                    {/* Wait notice */}
+                    <WaitNotice
+                        loading={loading || uploadingPicture}
+                        title={uploadingPicture ? "Uploading profile photo..." : "Saving profile changes..."}
+                        initialMessage="Updating your profile data on the server..."
+                        slowMessage="Connecting to cloud server... Saving media or profile records may take a few moments. Please wait."
+                    />
 
                     {/* Submit Button */}
                     <button
