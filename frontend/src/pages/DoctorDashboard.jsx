@@ -8,6 +8,7 @@ import ChatBox from "../components/ChatBox";
 import PatientHistoryModal from "../components/PatientHistoryModal";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
+import { sortAppointmentsLatestFirst } from "../utils/sortAppointments";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -52,7 +53,7 @@ function DoctorDashboard() {
         setLoading(true);
         // Fetch appointments
         const aptRes = await api.get(`/appointments/${user.id}`);
-        setAppointments(aptRes.data.appointments);
+        setAppointments(sortAppointmentsLatestFirst(aptRes.data.appointments));
 
         // Fetch reviews for this doctor
         const reviewRes = await api.get(`/reviews/doctor/${user.id}`);

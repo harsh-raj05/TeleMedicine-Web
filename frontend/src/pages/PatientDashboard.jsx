@@ -6,6 +6,7 @@ import RatingModal from "../components/RatingModal";
 import ChatBox from "../components/ChatBox";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
+import { sortAppointmentsLatestFirst } from "../utils/sortAppointments";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -26,7 +27,8 @@ function PatientDashboard() {
     try {
       setLoading(true);
       const res = await api.get(`/appointments/${user.id}`);
-      setAppointments(res.data.appointments);
+      const sorted = sortAppointmentsLatestFirst(res.data.appointments);
+      setAppointments(sorted);
 
       // Check which appointments have been reviewed
       const reviewed = {};

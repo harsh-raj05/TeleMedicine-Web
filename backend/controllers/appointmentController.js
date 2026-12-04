@@ -29,7 +29,9 @@ exports.getAppointmentsByUser = async (req, res) => {
 
     const appointments = await Appointment.find({
       $or: [{ patient: userId }, { doctor: userId }]
-    }).populate("patient doctor", "name email role");
+    })
+      .populate("patient doctor", "name email role")
+      .sort({ createdAt: -1, _id: -1 });
 
     res.json({ appointments });
   } catch (err) {
