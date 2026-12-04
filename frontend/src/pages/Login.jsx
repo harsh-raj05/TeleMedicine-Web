@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
 import { Mail, Lock, Loader2, AlertCircle } from "lucide-react";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 function Login() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -10,6 +11,7 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const validate = () => {
     const errs = {};
@@ -59,6 +61,12 @@ function Login() {
       localStorage.setItem("token", res.data.token);
       localStorage.setItem("user", JSON.stringify(res.data.user));
 
+      showToast(
+        `Welcome back, ${res.data.user.name || "user"}!`,
+        "success",
+        "Signed In Successfully"
+      );
+
       navigate(
         res.data.user.role === "doctor"
           ? "/doctor-dashboard"
@@ -67,7 +75,7 @@ function Login() {
     } catch (err) {
       const msg = err.response?.data?.message || "Invalid email or password. Please try again.";
       setErrorMessage(msg);
-      alert(msg);
+      showToast(msg, "error", "Login Failed");
     } finally {
       setLoading(false);
     }

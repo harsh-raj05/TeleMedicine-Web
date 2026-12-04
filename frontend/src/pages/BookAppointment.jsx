@@ -15,11 +15,13 @@ import {
   Sparkles,
   ChevronRight,
   AlertCircle,
-  ArrowLeft
+  ArrowLeft,
+  CheckCircle2
 } from "lucide-react";
 import api from "../services/api";
 import DoctorDescriptionPopup from "../components/DoctorDescriptionPopup";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 const SPECIALIZATIONS = [
   { value: "general-physician", label: "General Physician" },
@@ -133,6 +135,7 @@ function BookAppointment() {
   });
   const [errors, setErrors] = useState({});
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [descriptionPopup, setDescriptionPopup] = useState({ open: false, doctor: null });
   const [activeTimePeriod, setActiveTimePeriod] = useState("all");
@@ -141,6 +144,7 @@ function BookAppointment() {
   const [submitting, setSubmitting] = useState(false);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const upcomingDays = useMemo(() => getUpcomingDays(10), []);
@@ -258,12 +262,19 @@ function BookAppointment() {
         reason: form.reason.trim(),
       });
 
-      alert("Appointment booked successfully!");
-      navigate("/patient-dashboard");
+      setSuccessMsg("Appointment booked successfully! Redirecting to your dashboard...");
+      showToast(
+        "Appointment booked successfully! Waiting for doctor confirmation.",
+        "success",
+        "Appointment Booked"
+      );
+      setTimeout(() => {
+        navigate("/patient-dashboard");
+      }, 1200);
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data?.error || "Failed to book appointment";
       setErrorMsg(msg);
-      alert(msg);
+      showToast(msg, "error", "Booking Failed");
     } finally {
       setSubmitting(false);
     }
@@ -330,6 +341,14 @@ function BookAppointment() {
           <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
             <AlertCircle size={16} className="text-red-500 flex-shrink-0" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Global success banner */}
+        {successMsg && (
+          <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0" />
+            <span>{successMsg}</span>
           </div>
         )}
 

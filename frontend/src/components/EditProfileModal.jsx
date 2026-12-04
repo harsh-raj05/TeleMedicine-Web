@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { X, Upload, Camera, Save, Loader2 } from "lucide-react";
+import { X, Upload, Camera, Save, Loader2, AlertCircle } from "lucide-react";
 import api from "../services/api";
 import WaitNotice from "./WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
     const [form, setForm] = useState({
@@ -13,7 +14,9 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
     const [previewUrl, setPreviewUrl] = useState(null);
     const [loading, setLoading] = useState(false);
     const [uploadingPicture, setUploadingPicture] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
     const fileInputRef = useRef(null);
+    const { showToast } = useToast();
 
     useEffect(() => {
         if (user) {
@@ -46,7 +49,7 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
     };
 
     const handleUploadPicture = async () => {
-        if (!profilePicture) return;
+        if (!profilePicture) return true;
 
         setUploadingPicture(true);
         try {
@@ -64,10 +67,14 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
             localStorage.setItem("user", JSON.stringify(updatedUser));
             onProfileUpdate(updatedUser);
             setProfilePicture(null);
-            alert("Profile picture uploaded successfully!");
+            showToast("Profile picture uploaded!", "success", "Photo Updated");
+            return true;
         } catch (err) {
             console.error("Error uploading picture:", err);
-            alert(err.response?.data?.message || "Error uploading profile picture");
+            const msg = err.response?.data?.message || "Error uploading profile picture";
+            setErrorMsg(msg);
+            showToast(msg, "error", "Upload Failed");
+            return false;
         } finally {
             setUploadingPicture(false);
         }
@@ -76,11 +83,13 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
+        setErrorMsg("");
 
         try {
             // Upload picture first if selected
             if (profilePicture) {
-                await handleUploadPicture();
+                const uploaded = await handleUploadPicture();
+                if (!uploaded) return;
             }
 
             // Update profile data
@@ -91,11 +100,13 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
             localStorage.setItem("user", JSON.stringify(updatedUser));
             onProfileUpdate(updatedUser);
 
-            alert("Profile updated successfully!");
+            showToast("Profile details saved successfully!", "success", "Profile Updated");
             onClose();
         } catch (err) {
             console.error("Error updating profile:", err);
-            alert(err.response?.data?.message || "Error updating profile");
+            const msg = err.response?.data?.message || "Error updating profile";
+            setErrorMsg(msg);
+            showToast(msg, "error", "Update Failed");
         } finally {
             setLoading(false);
         }
@@ -119,6 +130,12 @@ function EditProfileModal({ isOpen, onClose, user, onProfileUpdate }) {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-5">
+                    {errorMsg && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                            <AlertCircle size={15} className="text-red-500 flex-shrink-0" />
+                            <span>{errorMsg}</span>
+                        </div>
+                    )}
 
                     {/* Profile Picture Upload */}
                     <div className="flex flex-col items-center">

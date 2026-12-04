@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { Loader2, ArrowLeft, AlertCircle } from "lucide-react";
+import { Loader2, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 function WritePrescription() {
   const { id } = useParams();
@@ -17,10 +18,14 @@ function WritePrescription() {
   });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const { showToast } = useToast();
 
   const handleSubmit = async () => {
     if (!form.medicines.trim() && !form.diagnosis.trim()) {
-      alert("Please provide at least a diagnosis or medicines for the prescription.");
+      const msg = "Please provide at least a diagnosis or medicines for the prescription.";
+      setErrorMsg(msg);
+      showToast(msg, "error", "Missing Details");
       return;
     }
 
@@ -33,12 +38,19 @@ function WritePrescription() {
         { headers: { Authorization: "Bearer " + token } }
       );
 
-      alert("Prescription saved successfully!");
-      navigate("/doctor-dashboard");
+      setSuccessMsg("Prescription saved successfully! Redirecting to dashboard...");
+      showToast(
+        "Digital prescription saved and added to patient record.",
+        "success",
+        "Prescription Saved"
+      );
+      setTimeout(() => {
+        navigate("/doctor-dashboard");
+      }, 1200);
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to save prescription";
       setErrorMsg(msg);
-      alert(msg);
+      showToast(msg, "error", "Save Failed");
     } finally {
       setLoading(false);
     }
@@ -67,6 +79,13 @@ function WritePrescription() {
           <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
             <AlertCircle size={16} className="text-red-500 flex-shrink-0" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0" />
+            <span>{successMsg}</span>
           </div>
         )}
 

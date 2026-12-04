@@ -6,11 +6,13 @@ import DoctorDashboard from "./pages/DoctorDashboard";
 import BookAppointment from "./pages/BookAppointment";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import WritePrescription from "./pages/WritePrescription";
+import ToastProvider from "./components/ToastProvider";
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <ToastProvider>
+      <BrowserRouter>
+        <Routes>
 
         {/* Public Routes */}
         <Route path="/" element={<Login />} />
@@ -55,8 +57,9 @@ function App() {
           }
         />
 
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </ToastProvider>
   );
 }
 

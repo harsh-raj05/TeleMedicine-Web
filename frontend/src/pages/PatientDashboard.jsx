@@ -5,6 +5,7 @@ import api from "../services/api";
 import RatingModal from "../components/RatingModal";
 import ChatBox from "../components/ChatBox";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -17,6 +18,7 @@ function PatientDashboard() {
   const [loading, setLoading] = useState(true);
   const [downloadingPdfId, setDownloadingPdfId] = useState(null);
   const socketRef = useRef(null);
+  const { showToast } = useToast();
 
   const user = JSON.parse(localStorage.getItem("user"));
 
@@ -238,6 +240,7 @@ function PatientDashboard() {
                     onClick={() => {
                       setDownloadingPdfId(a._id);
                       const token = localStorage.getItem("token");
+                      showToast("Opening your prescription PDF...", "success", "Prescription PDF");
                       window.open(
                         `https://telemedicine-web.onrender.com/api/appointments/prescription-pdf/${a._id}?token=${token}`
                       );

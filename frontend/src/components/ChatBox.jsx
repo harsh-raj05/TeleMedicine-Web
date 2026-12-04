@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import io from "socket.io-client";
 import { Send, X, MessageCircle, Paperclip, Loader2 } from "lucide-react";
 import api from "../services/api";
+import { useToast } from "../context/ToastContext";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -13,6 +14,7 @@ function ChatBox({ currentUser, receiver, onClose }) {
     const [loadingHistory, setLoadingHistory] = useState(true);
     const messagesEndRef = useRef(null);
     const fileInputRef = useRef(null);
+    const { showToast } = useToast();
 
     useEffect(() => {
         // Initialize Socket
@@ -107,10 +109,11 @@ function ChatBox({ currentUser, receiver, onClose }) {
             };
 
             await socket.emit("send_message", messageData);
+            showToast("File attached and sent!", "success", "File Sent");
 
         } catch (err) {
             console.error("File upload failed", err);
-            alert("File upload failed");
+            showToast("File upload failed. Please try again.", "error", "Upload Error");
         } finally {
             setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = "";

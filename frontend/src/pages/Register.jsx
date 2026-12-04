@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 const SPECIALIZATIONS = [
   { value: "general-physician", label: "General Physician" },
@@ -34,7 +35,9 @@ function Register() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const validate = () => {
     const errs = {};
@@ -129,12 +132,16 @@ function Register() {
     try {
       setLoading(true);
       await api.post("/auth/register", submitData);
-      alert("Registration successful! Redirecting to login...");
-      navigate("/login");
+      const msg = "Registration successful! Redirecting you to the login page...";
+      setSuccessMessage(msg);
+      showToast("Account created successfully! Please sign in.", "success", "Registration Successful");
+      setTimeout(() => {
+        navigate("/login");
+      }, 1200);
     } catch (err) {
       const msg = err.response?.data?.message || "Registration failed. Please check your details and try again.";
       setErrorMessage(msg);
-      alert(msg);
+      showToast(msg, "error", "Registration Failed");
     } finally {
       setLoading(false);
     }
@@ -154,6 +161,13 @@ function Register() {
           <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
             <AlertCircle size={16} className="text-red-500 flex-shrink-0" />
             <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0" />
+            <span>{successMessage}</span>
           </div>
         )}
 

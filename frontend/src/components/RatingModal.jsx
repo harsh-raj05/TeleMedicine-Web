@@ -1,34 +1,44 @@
 import { useState } from "react";
-import { Star, Loader2 } from "lucide-react";
+import { Star, Loader2, AlertCircle } from "lucide-react";
 import api from "../services/api";
 import WaitNotice from "./WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 function RatingModal({ isOpen, onClose, appointment, onSuccess }) {
     const [rating, setRating] = useState(0);
     const [hoverRating, setHoverRating] = useState(0);
     const [feedback, setFeedback] = useState("");
     const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
+    const { showToast } = useToast();
 
     if (!isOpen) return null;
 
     const handleSubmit = async () => {
         if (rating === 0) {
-            alert("Please select a rating");
+            setErrorMsg("Please select a star rating before submitting.");
             return;
         }
 
         setLoading(true);
+        setErrorMsg("");
         try {
             await api.post("/reviews", {
                 appointmentId: appointment._id,
                 rating,
                 feedback
             });
-            alert("Review submitted successfully!");
+            showToast(
+                `Thank you! Your review for Dr. ${appointment.doctor.name} has been submitted.`,
+                "success",
+                "Review Submitted"
+            );
             onSuccess();
             onClose();
         } catch (err) {
-            alert(err.response?.data?.message || "Error submitting review");
+            const msg = err.response?.data?.message || "Error submitting review";
+            setErrorMsg(msg);
+            showToast(msg, "error", "Review Failed");
         } finally {
             setLoading(false);
         }
@@ -51,7 +61,10 @@ function RatingModal({ isOpen, onClose, appointment, onSuccess }) {
                         <button
                             key={star}
                             type="button"
-                            onClick={() => setRating(star)}
+                            onClick={() => {
+                                setRating(star);
+                                if (errorMsg) setErrorMsg("");
+                            }}
                             onMouseEnter={() => setHoverRating(star)}
                             onMouseLeave={() => setHoverRating(0)}
                             className="transition-transform hover:scale-110"
@@ -76,8 +89,15 @@ function RatingModal({ isOpen, onClose, appointment, onSuccess }) {
                     value={feedback}
                     onChange={(e) => setFeedback(e.target.value)}
                     placeholder="Share your experience (optional)..."
-                    className="w-full border p-3 rounded-lg h-28 focus:ring-2 focus:ring-blue-500 outline-none resize-none mb-6"
+                    className="w-full border p-3 rounded-lg h-28 focus:ring-2 focus:ring-blue-500 outline-none resize-none mb-4"
                 />
+
+                {errorMsg && (
+                    <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                        <AlertCircle size={15} className="text-red-500 flex-shrink-0" />
+                        <span>{errorMsg}</span>
+                    </div>
+                )}
 
                 {/* Wait notice */}
                 <WaitNotice

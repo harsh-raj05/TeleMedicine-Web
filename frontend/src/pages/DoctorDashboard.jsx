@@ -7,6 +7,7 @@ import EditProfileModal from "../components/EditProfileModal";
 import ChatBox from "../components/ChatBox";
 import PatientHistoryModal from "../components/PatientHistoryModal";
 import WaitNotice from "../components/WaitNotice";
+import { useToast } from "../context/ToastContext";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -29,6 +30,7 @@ function DoctorDashboard() {
   const dropdownRef = useRef(null);
   const socketRef = useRef(null);
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const user = JSON.parse(localStorage.getItem("user"));
 
@@ -100,9 +102,14 @@ function DoctorDashboard() {
       setAppointments((prev) =>
         prev.map((a) => (a._id === id ? { ...a, status } : a))
       );
+      showToast(
+        `Appointment has been ${status === "approved" ? "approved" : "cancelled"}.`,
+        "success",
+        status === "approved" ? "Appointment Approved" : "Appointment Cancelled"
+      );
     } catch (err) {
       console.error("Error updating appointment status", err);
-      alert("Failed to update status. Please try again.");
+      showToast("Failed to update status. Please try again.", "error", "Update Failed");
     } finally {
       setActionLoadingId(null);
     }
@@ -120,7 +127,7 @@ function DoctorDashboard() {
   const handleViewHistory = async (patient) => {
     try {
       if (!patient?._id) {
-        alert("Patient ID is missing");
+        showToast("Patient ID is missing.", "error", "History Unavailable");
         return;
       }
       setLoadingHistoryId(patient._id);
@@ -130,7 +137,11 @@ function DoctorDashboard() {
       setShowHistoryModal(true);
     } catch (err) {
       console.error("Error fetching history", err);
-      alert("Failed to fetch patient history: " + (err.response?.data?.error || err.message));
+      showToast(
+        "Failed to fetch patient history: " + (err.response?.data?.error || err.message),
+        "error",
+        "History Error"
+      );
     } finally {
       setLoadingHistoryId(null);
     }
