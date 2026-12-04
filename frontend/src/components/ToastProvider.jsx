@@ -4,24 +4,24 @@ import { ToastContext } from "../context/ToastContext";
 
 const TOAST_STYLES = {
   success: {
-    container: "bg-emerald-50 border-emerald-200 text-emerald-950 shadow-emerald-500/10",
-    iconWrap: "bg-emerald-600 text-white",
-    titleColor: "text-emerald-950",
-    textColor: "text-emerald-800",
+    container: "bg-[#EEF5F0] border-[#BBDAC6] text-[#12372A] shadow-lg",
+    iconWrap: "bg-[#12372A] text-[#FAF8F4]",
+    titleColor: "text-[#12372A]",
+    textColor: "text-[#294D3C]",
     Icon: CheckCircle2,
   },
   error: {
-    container: "bg-red-50 border-red-200 text-red-950 shadow-red-500/10",
-    iconWrap: "bg-red-600 text-white",
-    titleColor: "text-red-950",
-    textColor: "text-red-800",
+    container: "bg-[#FDF2F0] border-[#EBC6BE] text-[#9E3320] shadow-lg",
+    iconWrap: "bg-[#C44536] text-white",
+    titleColor: "text-[#7A2315]",
+    textColor: "text-[#9E3320]",
     Icon: AlertCircle,
   },
   info: {
-    container: "bg-blue-50 border-blue-200 text-blue-950 shadow-blue-500/10",
-    iconWrap: "bg-blue-600 text-white",
-    titleColor: "text-blue-950",
-    textColor: "text-blue-800",
+    container: "bg-[#FCFBF8] border-[#DDD6C8] text-[#171A18] shadow-lg",
+    iconWrap: "bg-[#C46345] text-white",
+    titleColor: "text-[#171A18]",
+    textColor: "text-[#5A625C]",
     Icon: Info,
   },
 };
@@ -55,7 +55,6 @@ export default function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast, dismissToast }}>
       {children}
 
-      {/* On-Screen Floating Notification Container */}
       <div
         aria-live="polite"
         className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[100] flex flex-col gap-3 pointer-events-none"
@@ -68,12 +67,10 @@ export default function ToastProvider({ children }) {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto p-4 rounded-2xl border shadow-xl backdrop-blur-md transition-all duration-300 flex items-start gap-3 ${style.container}`}
+              className={`pointer-events-auto p-4 rounded-2xl border backdrop-blur-md transition-all duration-300 flex items-start gap-3 animate-fade-up ${style.container}`}
             >
-              <div
-                className={`p-2 rounded-xl flex-shrink-0 shadow-sm ${style.iconWrap}`}
-              >
-                <IconComponent size={18} />
+              <div className={`p-2 rounded-xl flex-shrink-0 shadow-xs ${style.iconWrap}`}>
+                <IconComponent size={17} />
               </div>
 
               <div className="flex-1 min-w-0">
@@ -88,10 +85,10 @@ export default function ToastProvider({ children }) {
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="p-1 rounded-lg hover:bg-black/5 text-gray-500 hover:text-gray-800 transition cursor-pointer flex-shrink-0"
+                className="p-1 rounded-lg hover:bg-black/5 text-[#5A625C] hover:text-[#171A18] transition cursor-pointer flex-shrink-0"
                 aria-label="Dismiss notification"
               >
-                <X size={16} />
+                <X size={15} />
               </button>
             </div>
           );
