@@ -44,6 +44,24 @@ const userSchema = new mongoose.Schema({
   profilePicture: {
     type: String,
     default: null
+  },
+  schedule: {
+    workingDays: {
+      type: [Number],
+      default: [0, 1, 2, 3, 4, 5, 6]
+    },
+    availableSlots: {
+      type: [String],
+      default: null
+    },
+    blockedDates: {
+      type: [String],
+      default: []
+    },
+    acceptingBookings: {
+      type: Boolean,
+      default: true
+    }
   }
 });
 

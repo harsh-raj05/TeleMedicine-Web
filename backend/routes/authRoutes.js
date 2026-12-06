@@ -8,8 +8,8 @@ router.post("/register", register);
 router.post("/login", login);
 
 // Get all doctors
-router.get("/doctors",auth, async (req, res) => {
-  const doctors = await User.find({ role: "doctor" });
+router.get("/doctors", auth, async (req, res) => {
+  const doctors = await User.find({ role: "doctor" }).select("-password");
   res.json(doctors);
 });
 

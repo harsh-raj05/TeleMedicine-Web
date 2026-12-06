@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   Star,
@@ -16,12 +16,20 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Activity
+  Activity,
+  Loader2,
+  Ban
 } from "lucide-react";
 import api from "../services/api";
 import DoctorDescriptionPopup from "../components/DoctorDescriptionPopup";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
+import {
+  TIME_PERIOD_SECTIONS,
+  ALL_CLINIC_SLOTS,
+  normalizeTimeSlot,
+  getWeekdayFromISO
+} from "../utils/clinicSchedule";
 
 const SPECIALIZATIONS = [
   { value: "general-physician", label: "General Physician" },
@@ -38,18 +46,6 @@ const SPECIALIZATIONS = [
   { value: "pulmonologist", label: "Pulmonologist (Lungs)" },
   { value: "gastroenterologist", label: "Gastroenterologist (Digestive)" },
 ];
-
-const TIME_SLOTS = {
-  morning: [
-    "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM"
-  ],
-  afternoon: [
-    "12:30 PM", "01:00 PM", "01:30 PM", "02:00 PM", "02:30 PM", "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM"
-  ],
-  evening: [
-    "05:00 PM", "05:30 PM", "06:00 PM", "06:30 PM", "07:00 PM", "07:30 PM", "08:00 PM"
-  ]
-};
 
 const formatSpecialization = (spec) => {
   if (!spec) return "";
@@ -140,6 +136,10 @@ function BookAppointment() {
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [dayUnavailableReason, setDayUnavailableReason] = useState("");
+  const [doctorAvailableSlots, setDoctorAvailableSlots] = useState(null);
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -180,6 +180,82 @@ function BookAppointment() {
     setForm((prev) => ({ ...prev, doctor: "" }));
   }, [filterSpec, doctors]);
 
+  const isDateOffForDoctor = useCallback((isoDate, doc) => {
+    const s = doc?.schedule;
+    if (!s) return false;
+    if (s.acceptingBookings === false) return true;
+    if (Array.isArray(s.blockedDates) && s.blockedDates.includes(isoDate)) return true;
+    const weekday = getWeekdayFromISO(isoDate);
+    if (Array.isArray(s.workingDays) && weekday !== null && !s.workingDays.includes(weekday)) {
+      return true;
+    }
+    return false;
+  }, []);
+
+  const fetchBookedSlots = useCallback(async (doctorId, dateStr) => {
+    if (!doctorId || !dateStr) {
+      setBookedSlots([]);
+      setDayUnavailableReason("");
+      setDoctorAvailableSlots(null);
+      return;
+    }
+
+    try {
+      setLoadingSlots(true);
+      const res = await api.get("/appointments/booked-slots", {
+        params: { doctor: doctorId, date: dateStr }
+      });
+      const normalized = (res.data?.bookedSlots || []).map(normalizeTimeSlot);
+      setBookedSlots(normalized);
+      setDayUnavailableReason(res.data?.isUnavailableDay ? (res.data?.unavailableReason || "Doctor is unavailable on this date.") : "");
+      setDoctorAvailableSlots(
+        Array.isArray(res.data?.availableSlots)
+          ? res.data.availableSlots.map(normalizeTimeSlot)
+          : null
+      );
+
+      setForm((prev) => {
+        if (res.data?.isUnavailableDay) {
+          return { ...prev, time: "" };
+        }
+        if (prev.time && normalized.includes(normalizeTimeSlot(prev.time))) {
+          return { ...prev, time: "" };
+        }
+        if (
+          prev.time &&
+          Array.isArray(res.data?.availableSlots) &&
+          !res.data.availableSlots.map(normalizeTimeSlot).includes(normalizeTimeSlot(prev.time))
+        ) {
+          return { ...prev, time: "" };
+        }
+        return prev;
+      });
+    } catch (err) {
+      console.error("Failed to fetch booked slots:", err);
+      setBookedSlots([]);
+      setDayUnavailableReason("");
+      setDoctorAvailableSlots(null);
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBookedSlots(form.doctor, form.date);
+  }, [form.doctor, form.date, fetchBookedSlots]);
+
+  const bookedSlotSet = useMemo(() => new Set(bookedSlots), [bookedSlots]);
+
+  const doctorOfferedSet = useMemo(() => {
+    if (Array.isArray(doctorAvailableSlots)) {
+      return new Set(doctorAvailableSlots);
+    }
+    if (Array.isArray(selectedDoctor?.schedule?.availableSlots)) {
+      return new Set(selectedDoctor.schedule.availableSlots.map(normalizeTimeSlot));
+    }
+    return new Set(ALL_CLINIC_SLOTS);
+  }, [doctorAvailableSlots, selectedDoctor]);
+
   const handleDoctorSelect = (e) => {
     const doctorId = e.target.value;
     if (errors.doctor) setErrors((prev) => ({ ...prev, doctor: "" }));
@@ -205,6 +281,9 @@ function BookAppointment() {
   };
 
   const handleTimeSelect = (timeSlot) => {
+    if (dayUnavailableReason) return;
+    if (!doctorOfferedSet.has(normalizeTimeSlot(timeSlot))) return;
+    if (bookedSlotSet.has(normalizeTimeSlot(timeSlot))) return;
     setForm((prev) => ({ ...prev, time: timeSlot }));
     setShowCustomTimeInput(false);
     if (errors.time) setErrors((prev) => ({ ...prev, time: "" }));
@@ -220,6 +299,32 @@ function BookAppointment() {
     const period = h >= 12 ? "PM" : "AM";
     const hours12 = h % 12 === 0 ? 12 : h % 12;
     const formatted12 = `${String(hours12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+
+    if (dayUnavailableReason) {
+      setErrors((prev) => ({ ...prev, time: dayUnavailableReason }));
+      showToast(dayUnavailableReason, "error", "Doctor Unavailable");
+      setForm((prev) => ({ ...prev, time: "" }));
+      return;
+    }
+
+    if (
+      (Array.isArray(doctorAvailableSlots) || Array.isArray(selectedDoctor?.schedule?.availableSlots)) &&
+      !doctorOfferedSet.has(normalizeTimeSlot(formatted12))
+    ) {
+      const msg = `${formatted12} is outside this doctor's configured schedule.`;
+      setErrors((prev) => ({ ...prev, time: msg }));
+      showToast(msg, "error", "Outside Schedule");
+      setForm((prev) => ({ ...prev, time: "" }));
+      return;
+    }
+
+    if (bookedSlotSet.has(normalizeTimeSlot(formatted12))) {
+      const msg = `${formatted12} is already booked for this doctor. Please select another time.`;
+      setErrors((prev) => ({ ...prev, time: msg }));
+      showToast(msg, "error", "Slot Unavailable");
+      setForm((prev) => ({ ...prev, time: "" }));
+      return;
+    }
 
     setForm((prev) => ({ ...prev, time: formatted12 }));
     if (errors.time) setErrors((prev) => ({ ...prev, time: "" }));
@@ -269,6 +374,11 @@ function BookAppointment() {
       const msg = err.response?.data?.message || err.response?.data?.error || "Failed to book appointment";
       setErrorMsg(msg);
       showToast(msg, "error", "Booking Failed");
+      if (err.response?.status === 409) {
+        setErrors((prev) => ({ ...prev, time: msg }));
+        setForm((prev) => ({ ...prev, time: "" }));
+        fetchBookedSlots(form.doctor, form.date);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -546,38 +656,53 @@ function BookAppointment() {
                 <div className="flex gap-2.5 overflow-x-auto pb-2 pt-1 no-scrollbar scroll-smooth">
                   {upcomingDays.map((d) => {
                     const isSelected = form.date === d.iso;
+                    const isDayOff = selectedDoctor ? isDateOffForDoctor(d.iso, selectedDoctor) : false;
                     return (
                       <button
                         key={d.iso}
                         type="button"
+                        disabled={isDayOff}
+                        title={isDayOff ? "Doctor is not available on this date" : d.iso}
                         onClick={() => handleDateSelect(d.iso)}
-                        className={`flex-shrink-0 w-20 py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer select-none text-center ${
-                          isSelected
-                            ? "bg-[#12372A] text-[#FAF8F4] shadow-md ring-2 ring-[#12372A] ring-offset-2 ring-offset-[#FCFBF8]"
-                            : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18]"
+                        className={`flex-shrink-0 w-20 py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition-all select-none text-center ${
+                          isDayOff
+                            ? "bg-[#EFEAE0] text-[#9AA19B] border border-[#E2DCD0] cursor-not-allowed opacity-60"
+                            : isSelected
+                            ? "bg-[#12372A] text-[#FAF8F4] shadow-md ring-2 ring-[#12372A] ring-offset-2 ring-offset-[#FCFBF8] cursor-pointer"
+                            : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18] cursor-pointer"
                         }`}
                       >
                         <span
                           className={`font-mono text-[10px] font-bold uppercase tracking-wider mb-1 ${
-                            isSelected
+                            isDayOff
+                              ? "text-[#9AA19B]"
+                              : isSelected
                               ? "text-[#E9B8A6]"
                               : d.isToday
                               ? "text-[#C46345]"
                               : "text-[#6D756F]"
                           }`}
                         >
-                          {d.dayLabel}
+                          {isDayOff ? "Off" : d.dayLabel}
                         </span>
                         <span
                           className={`font-serif text-xl font-semibold leading-tight ${
-                            isSelected ? "text-[#FAF8F4]" : "text-[#171A18]"
+                            isDayOff
+                              ? "text-[#9AA19B] line-through"
+                              : isSelected
+                              ? "text-[#FAF8F4]"
+                              : "text-[#171A18]"
                           }`}
                         >
                           {d.dateNum}
                         </span>
                         <span
                           className={`text-[11px] mt-0.5 ${
-                            isSelected ? "text-[#D0DCD4]" : "text-[#6D756F]"
+                            isDayOff
+                              ? "text-[#9AA19B]"
+                              : isSelected
+                              ? "text-[#D0DCD4]"
+                              : "text-[#6D756F]"
                           }`}
                         >
                           {d.monthName}
@@ -676,103 +801,120 @@ function BookAppointment() {
                   </button>
                 </div>
 
-                <div className="space-y-4">
-                  {(activeTimePeriod === "all" || activeTimePeriod === "morning") && (
-                    <div>
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#6D756F] mb-2">
-                        <Sunrise size={14} className="text-[#C98A2C]" /> Morning (9:00 AM – 11:30 AM)
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                        {TIME_SLOTS.morning.map((slot) => {
-                          const isSelected = form.time === slot;
-                          const passed = isSlotPassed(slot, form.date);
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              disabled={passed}
-                              onClick={() => handleTimeSelect(slot)}
-                              className={`py-2 px-2 rounded-xl font-mono text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                passed
-                                  ? "bg-[#EFEAE0] text-[#9AA19B] border border-[#E2DCD0] line-through cursor-not-allowed opacity-60"
-                                  : isSelected
-                                  ? "bg-[#12372A] text-[#FAF8F4] shadow-sm ring-2 ring-[#12372A] ring-offset-1"
-                                  : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18]"
-                              }`}
-                            >
-                              {isSelected && <Check size={12} className="stroke-[3]" />}
-                              <span>{slot}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                {/* Slot Availability Status & Legend */}
+                {form.doctor && form.date ? (
+                  dayUnavailableReason ? (
+                    <div className="mb-4 px-4 py-3 rounded-xl bg-[#FDF2F0] border border-[#EBC6BE] text-[#9E3320] text-xs font-medium flex items-center gap-2">
+                      <AlertCircle size={15} className="text-[#C44536] flex-shrink-0" />
+                      <span>{dayUnavailableReason}</span>
                     </div>
-                  )}
+                  ) : (
+                    <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#F6F3EC] border border-[#E2DCD0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      {loadingSlots ? (
+                        <span className="inline-flex items-center gap-2 text-[#12372A] font-medium">
+                          <Loader2 size={14} className="animate-spin" />
+                          Checking live doctor availability...
+                        </span>
+                      ) : (
+                        <span className="text-[#5A625C]">
+                          {bookedSlots.length > 0
+                            ? `${bookedSlots.length} slot${bookedSlots.length > 1 ? "s" : ""} already booked on this date`
+                            : "Doctor is available — pick an open slot below"}
+                        </span>
+                      )}
 
-                  {(activeTimePeriod === "all" || activeTimePeriod === "afternoon") && (
-                    <div>
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#6D756F] mb-2">
-                        <Sun size={14} className="text-[#C46345]" /> Afternoon (12:30 PM – 4:30 PM)
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                        {TIME_SLOTS.afternoon.map((slot) => {
-                          const isSelected = form.time === slot;
-                          const passed = isSlotPassed(slot, form.date);
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              disabled={passed}
-                              onClick={() => handleTimeSelect(slot)}
-                              className={`py-2 px-2 rounded-xl font-mono text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                passed
-                                  ? "bg-[#EFEAE0] text-[#9AA19B] border border-[#E2DCD0] line-through cursor-not-allowed opacity-60"
-                                  : isSelected
-                                  ? "bg-[#12372A] text-[#FAF8F4] shadow-sm ring-2 ring-[#12372A] ring-offset-1"
-                                  : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18]"
-                              }`}
-                            >
-                              {isSelected && <Check size={12} className="stroke-[3]" />}
-                              <span>{slot}</span>
-                            </button>
-                          );
-                        })}
+                      <div className="flex items-center gap-3 text-[11px] font-medium text-[#5A625C]">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-[#F6F3EC] border border-[#DDD6C8]" />
+                          Open
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[#9E3320]">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-[#FDF2F0] border border-[#EBC6BE]" />
+                          Booked
+                        </span>
                       </div>
                     </div>
-                  )}
+                  )
+                ) : (
+                  <p className="mb-4 text-xs text-[#6D756F]">
+                    Select a doctor and date first to check live schedule & booked slots.
+                  </p>
+                )}
 
-                  {(activeTimePeriod === "all" || activeTimePeriod === "evening") && (
-                    <div>
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#6D756F] mb-2">
-                        <Moon size={14} className="text-[#2C4A3E]" /> Evening (5:00 PM – 8:00 PM)
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                        {TIME_SLOTS.evening.map((slot) => {
-                          const isSelected = form.time === slot;
-                          const passed = isSlotPassed(slot, form.date);
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              disabled={passed}
-                              onClick={() => handleTimeSelect(slot)}
-                              className={`py-2 px-2 rounded-xl font-mono text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                passed
-                                  ? "bg-[#EFEAE0] text-[#9AA19B] border border-[#E2DCD0] line-through cursor-not-allowed opacity-60"
-                                  : isSelected
-                                  ? "bg-[#12372A] text-[#FAF8F4] shadow-sm ring-2 ring-[#12372A] ring-offset-1"
-                                  : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18]"
-                              }`}
-                            >
-                              {isSelected && <Check size={12} className="stroke-[3]" />}
-                              <span>{slot}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {!dayUnavailableReason && (
+                  <div className="space-y-4">
+                    {TIME_PERIOD_SECTIONS.filter(
+                      (section) =>
+                        activeTimePeriod === "all" || activeTimePeriod === section.key
+                    ).map((section) => {
+                      const PeriodIcon = section.Icon;
+                      const visibleSlots = section.slots.filter((slot) =>
+                        doctorOfferedSet.has(normalizeTimeSlot(slot))
+                      );
+
+                      if (visibleSlots.length === 0) {
+                        return (
+                          <div key={section.key}>
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#6D756F] mb-1.5">
+                              <PeriodIcon size={14} className={section.iconColor} /> {section.label}
+                            </div>
+                            <p className="text-xs text-[#8E958F] italic">
+                              No consultation hours configured in this period.
+                            </p>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={section.key}>
+                          <div className="flex items-center gap-2 text-xs font-semibold text-[#6D756F] mb-2">
+                            <PeriodIcon size={14} className={section.iconColor} /> {section.label}
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                            {visibleSlots.map((slot) => {
+                              const isSelected = form.time === slot;
+                              const passed = isSlotPassed(slot, form.date);
+                              const isBooked = bookedSlotSet.has(normalizeTimeSlot(slot));
+                              const disabled = passed || isBooked;
+
+                              return (
+                                <button
+                                  key={slot}
+                                  type="button"
+                                  disabled={disabled}
+                                  title={
+                                    isBooked
+                                      ? "Already booked for this doctor"
+                                      : passed
+                                      ? "Time has already passed"
+                                      : `Select ${slot}`
+                                  }
+                                  onClick={() => handleTimeSelect(slot)}
+                                  className={`py-2 px-2 rounded-xl font-mono text-xs font-semibold transition-all flex items-center justify-center gap-1 ${
+                                    isBooked
+                                      ? "bg-[#FDF2F0] text-[#B86859] border border-[#EBC6BE] cursor-not-allowed opacity-85"
+                                      : passed
+                                      ? "bg-[#EFEAE0] text-[#9AA19B] border border-[#E2DCD0] line-through cursor-not-allowed opacity-60"
+                                      : isSelected
+                                      ? "bg-[#12372A] text-[#FAF8F4] shadow-sm ring-2 ring-[#12372A] ring-offset-1 cursor-pointer"
+                                      : "bg-[#F6F3EC] hover:bg-[#EFEAE0] border border-[#DDD6C8] text-[#171A18] cursor-pointer"
+                                  }`}
+                                >
+                                  {isBooked ? (
+                                    <Ban size={11} className="text-[#C44536] flex-shrink-0" />
+                                  ) : (
+                                    isSelected && <Check size={12} className="stroke-[3] flex-shrink-0" />
+                                  )}
+                                  <span className={isBooked ? "line-through" : ""}>{slot}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="mt-4 pt-3 border-t border-[#EFEAE0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A625C]">
                   <button

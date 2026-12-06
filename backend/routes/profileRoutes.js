@@ -38,6 +38,7 @@ const upload = multer({
 // Routes
 router.get("/", auth, profileController.getProfile);
 router.put("/update", auth, profileController.updateProfile);
+router.put("/schedule", auth, profileController.updateSchedule);
 router.post("/upload-picture", auth, upload.single("profilePicture"), profileController.uploadProfilePicture);
 
 module.exports = router;

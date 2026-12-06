@@ -4,6 +4,7 @@ const auth = require("../middleware/auth");
 
 const {
   bookAppointment,
+  getBookedSlots,
   getAppointmentsByUser,
   updateStatus,
   addPrescription,
@@ -19,6 +20,9 @@ router.use(auth);
 
 // Book appointment
 router.post("/book", bookAppointment);
+
+// Get booked slots for a doctor on a given date (must be before generic /:id)
+router.get("/booked-slots", getBookedSlots);
 
 // Get Patient History (Must be before generic /:id)
 router.get("/patient-history/:patientId", getPatientHistory);

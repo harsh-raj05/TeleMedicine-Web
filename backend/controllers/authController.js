@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { getEffectiveSchedule } = require("../utils/scheduleHelper");
 
 // REGISTER
 exports.register = async (req, res) => {
@@ -70,7 +71,9 @@ exports.login = async (req, res) => {
         specialization: user.specialization || null,
         contactNumber: user.contactNumber || null,
         degreeQualification: user.degreeQualification || null,
-        workingExperience: user.workingExperience || null
+        workingExperience: user.workingExperience || null,
+        profilePicture: user.profilePicture || null,
+        schedule: getEffectiveSchedule(user)
       }
     });
 

@@ -21,6 +21,7 @@ import api from "../services/api";
 import EditProfileModal from "../components/EditProfileModal";
 import ChatBox from "../components/ChatBox";
 import PatientHistoryModal from "../components/PatientHistoryModal";
+import ManageScheduleModal from "../components/ManageScheduleModal";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
 import { sortAppointmentsLatestFirst } from "../utils/sortAppointments";
@@ -52,6 +53,7 @@ function DoctorDashboard() {
   const [showReviews, setShowReviews] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [chatPatient, setChatPatient] = useState(null);
   const [unreadCounts, setUnreadCounts] = useState({});
@@ -238,6 +240,14 @@ function DoctorDashboard() {
         onProfileUpdate={handleProfileUpdate}
       />
 
+      {/* Manage Schedule Modal */}
+      <ManageScheduleModal
+        isOpen={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
+        user={currentUser}
+        onScheduleUpdate={handleProfileUpdate}
+      />
+
       {/* Top Practice Masthead */}
       <header className="relative bg-[#12372A] text-[#FAF8F4] overflow-visible shadow-md">
         <div
@@ -275,6 +285,11 @@ function DoctorDashboard() {
                       .join(" ")}
                   </span>
                 )}
+                {currentUser?.schedule?.acceptingBookings === false && (
+                  <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#FDF2F0] text-[#9E3320] rounded-full">
+                    Bookings Paused
+                  </span>
+                )}
               </div>
 
               <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight mt-1">
@@ -292,7 +307,15 @@ function DoctorDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-center">
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+            <button
+              onClick={() => setShowScheduleModal(true)}
+              className="bg-[#C46345] hover:bg-[#AA5237] px-4 py-2 rounded-xl text-xs font-semibold text-white transition flex items-center gap-2 cursor-pointer shadow-sm"
+            >
+              <Calendar size={15} />
+              <span>Manage Schedule</span>
+            </button>
+
             <button
               onClick={() => setShowReviews(!showReviews)}
               className="bg-[#FAF8F4]/12 hover:bg-[#FAF8F4]/20 border border-[#FAF8F4]/20 px-4 py-2 rounded-xl text-xs font-semibold text-[#FAF8F4] transition flex items-center gap-2 cursor-pointer"
@@ -316,6 +339,16 @@ function DoctorDashboard() {
 
               {showProfileDropdown && (
                 <div className="absolute right-0 mt-2 w-48 bg-[#FCFBF8] border border-[#E2DCD0] rounded-2xl shadow-xl py-1.5 z-30">
+                  <button
+                    onClick={() => {
+                      setShowScheduleModal(true);
+                      setShowProfileDropdown(false);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-semibold text-[#171A18] hover:bg-[#F6F3EC] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Calendar size={15} className="text-[#C46345]" />
+                    Manage Schedule
+                  </button>
                   <button
                     onClick={() => {
                       setShowEditModal(true);

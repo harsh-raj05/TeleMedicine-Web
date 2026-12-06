@@ -1,22 +1,101 @@
 const jwt = require("jsonwebtoken");
 const Appointment = require("../models/Appointment");
+const User = require("../models/User");
 const PDFDocument = require("pdfkit");
+const { normalizeTimeSlot, checkDateAvailability } = require("../utils/scheduleHelper");
 
 exports.bookAppointment = async (req, res) => {
   try {
     const { patient, doctor, date, time, reason } = req.body;
 
+    if (!patient || !doctor || !date || !time || !reason) {
+      return res.status(400).json({ message: "All appointment fields are required." });
+    }
+
+    const requestedTime = normalizeTimeSlot(time);
+
+    // Check doctor's availability schedule
+    const doctorDoc = await User.findById(doctor).select("schedule role");
+    if (!doctorDoc || doctorDoc.role !== "doctor") {
+      return res.status(404).json({ message: "Selected doctor was not found." });
+    }
+
+    const availability = checkDateAvailability(doctorDoc, date);
+    if (!availability.available) {
+      return res.status(400).json({ message: availability.reason });
+    }
+
+    if (
+      availability.schedule.hasCustomSlots &&
+      !availability.schedule.availableSlots.includes(requestedTime)
+    ) {
+      return res.status(400).json({
+        message: "The selected time slot is outside the doctor's available schedule."
+      });
+    }
+
+    // Check if the doctor already has a pending or approved appointment at this date & time
+    const existingAppointments = await Appointment.find({
+      doctor,
+      date,
+      status: { $in: ["pending", "approved"] }
+    }).select("time");
+
+    const isTaken = existingAppointments.some(
+      (apt) => normalizeTimeSlot(apt.time) === requestedTime
+    );
+
+    if (isTaken) {
+      return res.status(409).json({
+        message: "This time slot is already booked for the selected doctor. Please choose another time."
+      });
+    }
+
     const appointment = await Appointment.create({
       patient,
       doctor,
       date,
-      time,
+      time: requestedTime,
       reason
     });
 
     res.json({
       message: "Appointment booked",
       appointment
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Get booked time slots & schedule availability for a specific doctor on a specific date
+exports.getBookedSlots = async (req, res) => {
+  try {
+    const { doctor, date } = req.query;
+
+    if (!doctor || !date) {
+      return res.status(400).json({ message: "Doctor and date query parameters are required." });
+    }
+
+    const [doctorDoc, appointments] = await Promise.all([
+      User.findById(doctor).select("schedule"),
+      Appointment.find({
+        doctor,
+        date,
+        status: { $in: ["pending", "approved"] }
+      }).select("time -_id")
+    ]);
+
+    const availability = checkDateAvailability(doctorDoc, date);
+    const bookedSlots = [...new Set(appointments.map((apt) => normalizeTimeSlot(apt.time)))];
+
+    res.json({
+      bookedSlots,
+      isUnavailableDay: !availability.available,
+      unavailableReason: availability.reason,
+      availableSlots: availability.schedule.hasCustomSlots
+        ? availability.schedule.availableSlots
+        : null
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
