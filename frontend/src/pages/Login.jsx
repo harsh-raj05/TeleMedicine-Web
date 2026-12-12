@@ -80,8 +80,11 @@ function Login() {
         "Signed In Successfully"
       );
 
+      const role = res.data.user.role;
       navigate(
-        res.data.user.role === "doctor"
+        role === "admin"
+          ? "/admin-dashboard"
+          : role === "doctor"
           ? "/doctor-dashboard"
           : "/patient-dashboard"
       );

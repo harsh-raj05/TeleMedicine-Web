@@ -41,6 +41,27 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  medicalLicenseNumber: {
+    type: String,
+    default: null
+  },
+  verificationProof: {
+    type: String,
+    default: null
+  },
+  verificationStatus: {
+    type: String,
+    enum: ["pending", "approved", "rejected"],
+    default: "approved"
+  },
+  rejectionReason: {
+    type: String,
+    default: ""
+  },
+  isActive: {
+    type: Boolean,
+    default: true
+  },
   profilePicture: {
     type: String,
     default: null
@@ -63,6 +84,6 @@ const userSchema = new mongoose.Schema({
       default: true
     }
   }
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model("User", userSchema);

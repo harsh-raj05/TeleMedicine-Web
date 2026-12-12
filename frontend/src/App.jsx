@@ -6,6 +6,7 @@ import DoctorDashboard from "./pages/DoctorDashboard";
 import BookAppointment from "./pages/BookAppointment";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import WritePrescription from "./pages/WritePrescription";
+import AdminDashboard from "./pages/AdminDashboard";
 import ToastProvider from "./components/ToastProvider";
 
 function App() {
@@ -53,6 +54,16 @@ function App() {
           element={
             <RoleProtectedRoute allowedRole="doctor">
               <WritePrescription />
+            </RoleProtectedRoute>
+          }
+        />
+
+        {/* Admin Only */}
+        <Route
+          path="/admin-dashboard"
+          element={
+            <RoleProtectedRoute allowedRole="admin">
+              <AdminDashboard />
             </RoleProtectedRoute>
           }
         />

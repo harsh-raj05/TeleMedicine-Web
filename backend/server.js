@@ -6,9 +6,12 @@ const http = require("http");
 const { Server } = require("socket.io");
 const connectDB = require("./config/db");
 const Chat = require("./models/Chat");
+const ensureAdminAccount = require("./utils/seedAdmin");
 
 dotenv.config();
-connectDB();
+connectDB().then(() => {
+  ensureAdminAccount();
+});
 
 const app = express();
 app.use(cors());
@@ -28,6 +31,7 @@ app.use("/api/appointments", require("./routes/appointmentRoutes"));
 app.use("/api/reviews", require("./routes/reviewRoutes"));
 app.use("/api/profile", require("./routes/profileRoutes"));
 app.use("/api/chat", require("./routes/chatRoutes"));
+app.use("/api/admin", require("./routes/adminRoutes"));
 
 const server = http.createServer(app);
 const io = new Server(server, {

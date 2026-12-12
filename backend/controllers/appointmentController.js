@@ -14,10 +14,13 @@ exports.bookAppointment = async (req, res) => {
 
     const requestedTime = normalizeTimeSlot(time);
 
-    // Check doctor's availability schedule
-    const doctorDoc = await User.findById(doctor).select("schedule role");
+    // Check doctor's availability schedule & verification status
+    const doctorDoc = await User.findById(doctor).select("schedule role isActive verificationStatus");
     if (!doctorDoc || doctorDoc.role !== "doctor") {
       return res.status(404).json({ message: "Selected doctor was not found." });
+    }
+    if (doctorDoc.isActive === false || ["pending", "rejected"].includes(doctorDoc.verificationStatus)) {
+      return res.status(403).json({ message: "Selected doctor is not verified or currently inactive." });
     }
 
     const availability = checkDateAvailability(doctorDoc, date);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import {
@@ -15,7 +15,11 @@ import {
   GraduationCap,
   Briefcase,
   ArrowRight,
-  Activity
+  Activity,
+  ShieldCheck,
+  Upload,
+  FileText,
+  X
 } from "lucide-react";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
@@ -46,12 +50,15 @@ function Register() {
     contactNumber: "",
     degreeQualification: "",
     workingExperience: "",
+    medicalLicenseNumber: "",
   });
+  const [proofFile, setProofFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const proofInputRef = useRef(null);
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -99,6 +106,12 @@ function Register() {
       if (!form.workingExperience || !form.workingExperience.trim()) {
         errs.workingExperience = "Working experience is required (e.g., 5 years)";
       }
+      if (!form.medicalLicenseNumber || form.medicalLicenseNumber.trim().length < 3) {
+        errs.medicalLicenseNumber = "Valid medical license / registration number is required";
+      }
+      if (!proofFile) {
+        errs.verificationProof = "Please upload your medical license or degree proof (JPG, PNG, PDF)";
+      }
     }
 
     return errs;
@@ -126,7 +139,19 @@ function Register() {
     }
   };
 
-  const handleSubmit = async (e) => {
+    const handleProofFileChange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setProofFile(file);
+      if (errors.verificationProof) {
+        setErrors((prev) => ({ ...prev, verificationProof: "" }));
+      }
+      if (errorMessage) {
+        setErrorMessage("");
+      }
+    };
+
+    const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
 
@@ -136,29 +161,51 @@ function Register() {
       return;
     }
 
-    const submitData = {
-      name: form.name.trim(),
-      email: form.email.trim(),
-      password: form.password,
-      role: form.role,
-    };
-
-    if (form.role === "doctor") {
-      submitData.specialization = form.specialization;
-      submitData.contactNumber = form.contactNumber.trim();
-      submitData.degreeQualification = form.degreeQualification.trim();
-      submitData.workingExperience = form.workingExperience.trim();
-    }
-
     try {
       setLoading(true);
-      await api.post("/auth/register", submitData);
-      const msg = "Registration successful! Redirecting you to the login page...";
-      setSuccessMessage(msg);
-      showToast("Account created successfully! Please sign in.", "success", "Registration Successful");
-      setTimeout(() => {
-        navigate("/login");
-      }, 1200);
+      let res;
+
+      if (form.role === "doctor") {
+        const formData = new FormData();
+        formData.append("name", form.name.trim());
+        formData.append("email", form.email.trim());
+        formData.append("password", form.password);
+        formData.append("role", form.role);
+        formData.append("specialization", form.specialization);
+        formData.append("contactNumber", form.contactNumber.trim());
+        formData.append("degreeQualification", form.degreeQualification.trim());
+        formData.append("workingExperience", form.workingExperience.trim());
+        formData.append("medicalLicenseNumber", form.medicalLicenseNumber.trim());
+        formData.append("verificationProof", proofFile);
+
+        res = await api.post("/auth/register", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else {
+        res = await api.post("/auth/register", {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role: form.role,
+        });
+      }
+
+      if (res.data?.pendingApproval) {
+        const msg =
+          "Application submitted! Your proof and medical credentials are pending administrator approval before you can sign in.";
+        setSuccessMessage(msg);
+        showToast(msg, "info", "Pending Admin Approval");
+        setTimeout(() => {
+          navigate("/login");
+        }, 2500);
+      } else {
+        const msg = "Registration successful! Redirecting you to the login page...";
+        setSuccessMessage(msg);
+        showToast("Account created successfully! Please sign in.", "success", "Registration Successful");
+        setTimeout(() => {
+          navigate("/login");
+        }, 1200);
+      }
     } catch (err) {
       const msg = err.response?.data?.message || "Registration failed. Please check your details and try again.";
       setErrorMessage(msg);
@@ -444,6 +491,87 @@ function Register() {
                       {errors.degreeQualification}
                     </p>
                   )}
+                </div>
+
+                <div>
+                  <div className="relative flex items-center">
+                    <ShieldCheck size={15} className="absolute left-3.5 text-[#7A837C] pointer-events-none" />
+                    <input
+                      name="medicalLicenseNumber"
+                      disabled={loading}
+                      placeholder="Medical License / Reg. Number (e.g. MCI-2024-88412)"
+                      value={form.medicalLicenseNumber}
+                      onChange={handleChange}
+                      className={`${inputBase(errors.medicalLicenseNumber, "bg-[#FCFBF8]")} pl-9`}
+                    />
+                  </div>
+                  {errors.medicalLicenseNumber && (
+                    <p className="text-[#C44536] text-xs mt-1 font-medium">
+                      {errors.medicalLicenseNumber}
+                    </p>
+                  )}
+                </div>
+
+                {/* Proof Upload Box */}
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#464D47] mb-1.5">
+                    Verification Proof (License / Degree Certificate)
+                  </label>
+                  <input
+                    ref={proofInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    disabled={loading}
+                    onChange={handleProofFileChange}
+                    className="hidden"
+                  />
+
+                  {proofFile ? (
+                    <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#FCFBF8] border border-[#C6D8CB] text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText size={16} className="text-[#12372A] flex-shrink-0" />
+                        <span className="font-medium text-[#171A18] truncate">{proofFile.name}</span>
+                        <span className="font-mono text-[10px] text-[#6D756F] flex-shrink-0">
+                          ({Math.max(1, Math.round(proofFile.size / 1024))} KB)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setProofFile(null);
+                          if (proofInputRef.current) proofInputRef.current.value = "";
+                        }}
+                        className="p-1 rounded-lg hover:bg-[#FDF2F0] text-[#9E3320] cursor-pointer flex-shrink-0"
+                        aria-label="Remove proof file"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => proofInputRef.current?.click()}
+                      className={`w-full p-3.5 rounded-xl border border-dashed text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition ${
+                        errors.verificationProof
+                          ? "border-[#C44536] bg-[#FDF2F0] text-[#9E3320]"
+                          : "border-[#C7C0B2] bg-[#FCFBF8] hover:border-[#12372A] text-[#464D47]"
+                      }`}
+                    >
+                      <Upload size={15} className="text-[#C46345]" />
+                      <span>Upload Proof Document (JPG, PNG, PDF — Max 10MB)</span>
+                    </button>
+                  )}
+
+                  {errors.verificationProof && (
+                    <p className="text-[#C44536] text-xs mt-1 font-medium">
+                      {errors.verificationProof}
+                    </p>
+                  )}
+                  <p className="text-[11px] text-[#6D756F] mt-1.5">
+                    Admin approval is required after verifying your proof before you can sign in.
+                  </p>
                 </div>
               </div>
             )}

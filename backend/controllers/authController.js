@@ -6,45 +6,94 @@ const { getEffectiveSchedule } = require("../utils/scheduleHelper");
 // REGISTER
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, role, specialization, contactNumber, degreeQualification, workingExperience } = req.body;
+    const {
+      name,
+      email,
+      password,
+      role,
+      specialization,
+      contactNumber,
+      degreeQualification,
+      workingExperience,
+      medicalLicenseNumber
+    } = req.body;
 
-    const existing = await User.findOne({ email });
+    if (!name || !email || !password || !role) {
+      return res.status(400).json({ message: "Name, email, password, and role are required." });
+    }
+
+    // Prevent public registration of privileged roles
+    if (!["patient", "doctor"].includes(role)) {
+      return res.status(403).json({ message: "Only patient or doctor registration is allowed." });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(400).json({ message: "User already exists" });
     }
 
+    if (role === "doctor") {
+      if (!specialization || !contactNumber || !degreeQualification || !workingExperience) {
+        return res.status(400).json({ message: "All doctor profile details are required." });
+      }
+      if (!medicalLicenseNumber || !String(medicalLicenseNumber).trim()) {
+        return res.status(400).json({ message: "Medical license / registration number is required." });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: "Please upload a valid medical license or degree proof document." });
+      }
+    }
+
     const hashed = await bcrypt.hash(password, 10);
 
-    // Only save specialization and profile fields if role is doctor
     const userData = {
-      name,
-      email,
+      name: String(name).trim(),
+      email: normalizedEmail,
       password: hashed,
-      role
+      role,
+      isActive: true,
+      verificationStatus: role === "doctor" ? "pending" : "approved"
     };
 
     if (role === "doctor") {
-      if (specialization) userData.specialization = specialization;
-      if (contactNumber) userData.contactNumber = contactNumber;
-      if (degreeQualification) userData.degreeQualification = degreeQualification;
-      if (workingExperience) userData.workingExperience = workingExperience;
+      userData.specialization = specialization;
+      userData.contactNumber = String(contactNumber).trim();
+      userData.degreeQualification = String(degreeQualification).trim();
+      userData.workingExperience = String(workingExperience).trim();
+      userData.medicalLicenseNumber = String(medicalLicenseNumber).trim();
+      userData.verificationProof = `/uploads/proofs/${req.file.filename}`;
     }
 
     const user = await User.create(userData);
 
-    res.json({ message: "User registered", user });
+    res.json({
+      message:
+        role === "doctor"
+          ? "Doctor registration submitted! Your credentials and proof are pending admin approval."
+          : "User registered successfully!",
+      pendingApproval: role === "doctor",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        verificationStatus: user.verificationStatus
+      }
+    });
   } catch (err) {
+    console.error("Registration error:", err);
     res.status(500).json({ message: "Error registering user" });
   }
 };
-
 
 // LOGIN
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = String(email || "").trim().toLowerCase();
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(400).json({ message: "User not found" });
     }
@@ -52,6 +101,25 @@ exports.login = async (req, res) => {
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       return res.status(400).json({ message: "Incorrect password" });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: "Your account has been suspended by the administrator."
+      });
+    }
+
+    if (user.role === "doctor") {
+      if (user.verificationStatus === "pending") {
+        return res.status(403).json({
+          message: "Your doctor application is pending admin approval. Please wait until your proof is verified."
+        });
+      }
+      if (user.verificationStatus === "rejected") {
+        return res.status(403).json({
+          message: `Your doctor application was rejected.${user.rejectionReason ? ` Reason: ${user.rejectionReason}` : ""}`
+        });
+      }
     }
 
     const token = jwt.sign(
@@ -68,6 +136,8 @@ exports.login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        verificationStatus: user.verificationStatus || "approved",
+        isActive: user.isActive !== false,
         specialization: user.specialization || null,
         contactNumber: user.contactNumber || null,
         degreeQualification: user.degreeQualification || null,
@@ -76,9 +146,8 @@ exports.login = async (req, res) => {
         schedule: getEffectiveSchedule(user)
       }
     });
-
   } catch (err) {
+    console.error("Login error:", err);
     res.status(500).json({ message: "Login error" });
   }
 };
-
