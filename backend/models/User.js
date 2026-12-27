@@ -49,6 +49,15 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  verificationProofData: {
+    type: {
+      data: Buffer,
+      contentType: String,
+      originalName: String
+    },
+    select: false,
+    default: undefined
+  },
   verificationStatus: {
     type: String,
     enum: ["pending", "approved", "rejected"],

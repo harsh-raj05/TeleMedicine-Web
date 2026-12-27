@@ -25,7 +25,7 @@ import api from "../services/api";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
 
-const SERVER_ORIGIN = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
+const API_ORIGIN = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
 const formatSpec = (spec) =>
   spec
@@ -285,10 +285,91 @@ function AdminDashboard() {
     { id: "reviews", label: "Reviews", Icon: Star },
   ];
 
-  const getProofUrl = (proofPath) =>
-    proofPath ? `${SERVER_ORIGIN}${proofPath}` : null;
+  const handleInspectProof = async (doc) => {
+    if (proofPreview?.objectUrl) {
+      URL.revokeObjectURL(proofPreview.objectUrl);
+    }
 
-  const isPdfUrl = (url = "") => url.toLowerCase().endsWith(".pdf");
+    setProofPreview({
+      doctor: doc,
+      loading: true,
+      objectUrl: null,
+      isPdf: false,
+      error: "",
+    });
+
+    try {
+      const res = await api.get(`/admin/doctors/${doc._id}/proof`, {
+        responseType: "blob",
+      });
+
+      const contentType = res.headers?.["content-type"] || res.data?.type || "";
+      const objectUrl = URL.createObjectURL(res.data);
+
+      setProofPreview({
+        doctor: doc,
+        loading: false,
+        objectUrl,
+        isPdf: contentType.toLowerCase().includes("pdf"),
+        error: "",
+      });
+    } catch (err) {
+      // Fallback for legacy /uploads/... paths if backend hasn't been redeployed yet
+      if (doc.verificationProof?.startsWith("/uploads/")) {
+        try {
+          const fallbackRes = await fetch(`${API_ORIGIN}${doc.verificationProof}`);
+          if (fallbackRes.ok) {
+            const blob = await fallbackRes.blob();
+            const contentType = fallbackRes.headers.get("content-type") || blob.type || "";
+            const objectUrl = URL.createObjectURL(blob);
+            setProofPreview({
+              doctor: doc,
+              loading: false,
+              objectUrl,
+              isPdf:
+                contentType.toLowerCase().includes("pdf") ||
+                doc.verificationProof.toLowerCase().endsWith(".pdf"),
+              error: "",
+            });
+            return;
+          }
+        } catch {
+          // fall through to detailed error message below
+        }
+      }
+
+      let msg = "Unable to load verification proof.";
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) msg = parsed.message;
+        } catch {
+          if (err.response?.status === 404) {
+            msg =
+              "Proof not found!";
+          }
+        }
+      } else if (err.response?.data?.message) {
+        msg = err.response.data.message;
+      }
+
+      setProofPreview({
+        doctor: doc,
+        loading: false,
+        objectUrl: null,
+        isPdf: false,
+        error: msg,
+      });
+    }
+  };
+
+  const closeProofPreview = () => {
+    if (proofPreview?.objectUrl) {
+      URL.revokeObjectURL(proofPreview.objectUrl);
+    }
+    setProofPreview(null);
+  };
 
   return (
     <div className="min-h-screen bg-[#F6F3EC] text-[#171A18]">
@@ -302,20 +383,22 @@ function AdminDashboard() {
                   Submitted Verification Proof
                 </span>
                 <h3 className="font-serif text-xl font-medium">
-                  Dr. {proofPreview.name} · License #{proofPreview.medicalLicenseNumber || "N/A"}
+                  Dr. {proofPreview.doctor?.name} · License #{proofPreview.doctor?.medicalLicenseNumber || "N/A"}
                 </h3>
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={getProofUrl(proofPreview.verificationProof)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-[#FAF8F4]/15 hover:bg-[#FAF8F4]/25 text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <ExternalLink size={14} /> Open Original
-                </a>
+                {proofPreview.objectUrl && (
+                  <a
+                    href={proofPreview.objectUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF8F4]/15 hover:bg-[#FAF8F4]/25 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <ExternalLink size={14} /> Open Original
+                  </a>
+                )}
                 <button
-                  onClick={() => setProofPreview(null)}
+                  onClick={closeProofPreview}
                   className="p-1.5 hover:bg-[#FAF8F4]/15 rounded-xl cursor-pointer"
                 >
                   <X size={18} />
@@ -323,17 +406,28 @@ function AdminDashboard() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto p-6 bg-[#F6F3EC] flex items-center justify-center">
-              {isPdfUrl(proofPreview.verificationProof) ? (
+            <div className="flex-1 overflow-auto p-6 bg-[#F6F3EC] flex items-center justify-center min-h-[260px]">
+              {proofPreview.loading ? (
+                <div className="flex flex-col items-center gap-2 text-[#12372A]">
+                  <Loader2 size={28} className="animate-spin" />
+                  <span className="text-xs font-semibold">Loading verification document...</span>
+                </div>
+              ) : proofPreview.error ? (
+                <div className="max-w-md text-center bg-[#FDF2F0] border border-[#EBC6BE] rounded-2xl p-6 text-[#9E3320] space-y-2">
+                  <AlertTriangle size={28} className="mx-auto text-[#C44536]" />
+                  <h4 className="font-serif text-lg font-semibold">Proof Document Unavailable</h4>
+                  <p className="text-xs leading-relaxed">{proofPreview.error}</p>
+                </div>
+              ) : proofPreview.isPdf ? (
                 <iframe
-                  src={getProofUrl(proofPreview.verificationProof)}
+                  src={proofPreview.objectUrl}
                   title="Verification Proof PDF"
                   className="w-full h-[65vh] rounded-xl border border-[#DDD6C8] bg-white"
                 />
               ) : (
                 <img
-                  src={getProofUrl(proofPreview.verificationProof)}
-                  alt={`Proof for Dr. ${proofPreview.name}`}
+                  src={proofPreview.objectUrl}
+                  alt={`Proof for Dr. ${proofPreview.doctor?.name}`}
                   className="max-h-[65vh] rounded-xl border border-[#DDD6C8] shadow-sm object-contain bg-white"
                 />
               )}
@@ -569,7 +663,7 @@ function AdminDashboard() {
                       <div className="flex flex-wrap items-center gap-2">
                         {doc.verificationProof && (
                           <button
-                            onClick={() => setProofPreview(doc)}
+                            onClick={() => handleInspectProof(doc)}
                             className="px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-white border border-[#DDD6C8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                           >
                             <Eye size={14} className="text-[#12372A]" />
@@ -679,7 +773,7 @@ function AdminDashboard() {
                         <div className="flex flex-wrap items-center gap-2">
                           {doc.verificationProof ? (
                             <button
-                              onClick={() => setProofPreview(doc)}
+                              onClick={() => handleInspectProof(doc)}
                               className="px-3.5 py-2 rounded-xl bg-[#EFEAE0] hover:bg-[#E4DDD0] border border-[#DDD6C8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                             >
                               <FileText size={14} className="text-[#12372A]" />

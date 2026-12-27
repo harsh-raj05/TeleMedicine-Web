@@ -90,6 +90,46 @@ exports.getAllDoctors = async (req, res) => {
   }
 };
 
+// Stream a doctor's uploaded verification proof (MongoDB persistent buffer or legacy disk fallback)
+exports.getDoctorProof = async (req, res) => {
+  try {
+    const doctor = await User.findById(req.params.id).select(
+      "+verificationProofData verificationProof role name"
+    );
+
+    if (!doctor || doctor.role !== "doctor") {
+      return res.status(404).json({ message: "Doctor account not found." });
+    }
+
+    if (doctor.verificationProofData?.data) {
+      const rawData = doctor.verificationProofData.data;
+      const fileBuffer = Buffer.isBuffer(rawData)
+        ? rawData
+        : Buffer.from(rawData.buffer || rawData);
+      const contentType = doctor.verificationProofData.contentType || "application/octet-stream";
+      const safeName = String(doctor.verificationProofData.originalName || "verification-proof").replace(/["\r\n]/g, "");
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Content-Disposition", `inline; filename="${safeName}"`);
+      return res.send(fileBuffer);
+    }
+
+    if (doctor.verificationProof && doctor.verificationProof.startsWith("/uploads/")) {
+      const legacyPath = path.join(__dirname, "..", doctor.verificationProof);
+      if (fs.existsSync(legacyPath)) {
+        return res.sendFile(legacyPath);
+      }
+      return res.status(404).json({
+        message:
+          "This proof file was stored on temporary server disk before persistent storage was enabled and was cleared during a server restart."
+      });
+    }
+
+    return res.status(404).json({ message: "No verification proof found for this doctor." });
+  } catch (err) {
+    res.status(500).json({ message: "Error retrieving proof document", error: err.message });
+  }
+};
+
 // Approve or reject a doctor application
 exports.verifyDoctor = async (req, res) => {
   try {

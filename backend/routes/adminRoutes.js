@@ -5,6 +5,7 @@ const adminAuth = require("../middleware/adminAuth");
 const {
   getOverview,
   getAllDoctors,
+  getDoctorProof,
   verifyDoctor,
   getAllUsers,
   toggleUserStatus,
@@ -22,6 +23,7 @@ router.use(auth, adminAuth);
 router.get("/overview", getOverview);
 
 router.get("/doctors", getAllDoctors);
+router.get("/doctors/:id/proof", getDoctorProof);
 router.put("/doctors/:id/verify", verifyDoctor);
 
 router.get("/users", getAllUsers);

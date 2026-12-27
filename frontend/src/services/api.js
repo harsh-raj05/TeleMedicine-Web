@@ -1,7 +1,9 @@
 import axios from "axios";
 
+const API_ORIGIN = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
+
 const api = axios.create({
-  baseURL: "https://telemedicine-web.onrender.com/api",
+  baseURL: `${API_ORIGIN}/api`,
 });
 
 // ADD TOKEN TO EVERY REQUEST AUTOMATICALLY

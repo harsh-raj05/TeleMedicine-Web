@@ -62,10 +62,18 @@ exports.register = async (req, res) => {
       userData.degreeQualification = String(degreeQualification).trim();
       userData.workingExperience = String(workingExperience).trim();
       userData.medicalLicenseNumber = String(medicalLicenseNumber).trim();
-      userData.verificationProof = `/uploads/proofs/${req.file.filename}`;
+      userData.verificationProofData = {
+        data: req.file.buffer,
+        contentType: req.file.mimetype,
+        originalName: req.file.originalname
+      };
     }
 
-    const user = await User.create(userData);
+    const user = new User(userData);
+    if (role === "doctor") {
+      user.verificationProof = `/api/admin/doctors/${user._id}/proof`;
+    }
+    await user.save();
 
     res.json({
       message:

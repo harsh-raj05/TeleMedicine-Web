@@ -1,21 +1,5 @@
 const multer = require("multer");
 const path = require("path");
-const fs = require("fs");
-
-const proofDir = path.join(__dirname, "..", "uploads", "proofs");
-if (!fs.existsSync(proofDir)) {
-  fs.mkdirSync(proofDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, proofDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, "proof-" + uniqueSuffix + path.extname(file.originalname));
-  }
-});
 
 const fileFilter = (req, file, cb) => {
   const allowedTypes = /jpeg|jpg|png|webp|pdf/;
@@ -29,8 +13,9 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Store in memory so proof bytes are persisted directly in MongoDB (survives Render restarts)
 const uploadProof = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter
 });
