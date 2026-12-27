@@ -7,6 +7,7 @@ const { Server } = require("socket.io");
 const connectDB = require("./config/db");
 const Chat = require("./models/Chat");
 const ensureAdminAccount = require("./utils/seedAdmin");
+const { registerVideoSignaling } = require("./utils/videoSignaling");
 
 dotenv.config();
 connectDB().then(() => {
@@ -41,17 +42,22 @@ const io = new Server(server, {
   }
 });
 
-io.on("connection", (socket) => {
-  console.log(`User Connected: ${socket.id}`);
+app.set("io", io);
+registerVideoSignaling(io);
 
-  // User joins their own room (based on userId)
+io.on("connection", (socket) => {
+  console.log(`User Connected: ${socket.id} (user=${socket.user?.id})`);
+
+  // User joins their own room (verified against authenticated JWT user id)
   socket.on("join_room", (userId) => {
-    socket.join(userId);
+    if (!socket.user || String(userId) !== socket.user.id) return;
+    socket.join(String(userId));
     console.log(`User with ID: ${socket.id} joined room: ${userId}`);
   });
 
   // Handle sending messages
   socket.on("send_message", async (data) => {
+    if (!socket.user || String(data?.sender) !== socket.user.id) return;
     const { sender, receiver, message, fileUrl, fileType } = data;
 
     // Save to DB

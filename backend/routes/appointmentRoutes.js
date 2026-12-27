@@ -9,7 +9,10 @@ const {
   updateStatus,
   addPrescription,
   generatePrescriptionPDF,
-  getPatientHistory
+  getPatientHistory,
+  getConsultationDetails,
+  startConsultation,
+  endConsultation
 } = require("../controllers/appointmentController");
 
 //PDF
@@ -32,6 +35,11 @@ router.get("/:id", getAppointmentsByUser);
 
 // Update status
 router.put("/status/:id", updateStatus);
+
+// Video consultation lifecycle
+router.get("/:id/consultation", getConsultationDetails);
+router.post("/:id/consultation/start", startConsultation);
+router.post("/:id/consultation/end", endConsultation);
 
 // Add prescription
 // Add prescription

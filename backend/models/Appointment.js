@@ -28,6 +28,19 @@ const appointmentSchema = new mongoose.Schema({
     enum: ["pending", "approved", "cancelled"],
     default: "pending"
   },
+  consultationStatus: {
+    type: String,
+    enum: ["scheduled", "waiting", "in_progress", "completed"],
+    default: "scheduled"
+  },
+  consultationStartedAt: {
+    type: Date,
+    default: null
+  },
+  consultationEndedAt: {
+    type: Date,
+    default: null
+  },
 
   // NEW: Prescription field
   prescription: {

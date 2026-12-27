@@ -7,6 +7,7 @@ import BookAppointment from "./pages/BookAppointment";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import WritePrescription from "./pages/WritePrescription";
 import AdminDashboard from "./pages/AdminDashboard";
+import VideoConsultation from "./pages/VideoConsultation";
 import ToastProvider from "./components/ToastProvider";
 
 function App() {
@@ -64,6 +65,16 @@ function App() {
           element={
             <RoleProtectedRoute allowedRole="admin">
               <AdminDashboard />
+            </RoleProtectedRoute>
+          }
+        />
+
+        {/* Video Consultation (Patient & Doctor) */}
+        <Route
+          path="/consultation/:id"
+          element={
+            <RoleProtectedRoute allowedRoles={["patient", "doctor"]}>
+              <VideoConsultation />
             </RoleProtectedRoute>
           }
         />

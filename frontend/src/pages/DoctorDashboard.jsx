@@ -14,7 +14,8 @@ import {
   Check,
   X,
   FileText,
-  Activity
+  Activity,
+  Video
 } from "lucide-react";
 import io from "socket.io-client";
 import api from "../services/api";
@@ -25,6 +26,10 @@ import ManageScheduleModal from "../components/ManageScheduleModal";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
 import { sortAppointmentsLatestFirst } from "../utils/sortAppointments";
+import {
+  CONSULTATION_STATUS_META,
+  applyConsultationStatusUpdate,
+} from "../utils/consultationStatus";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -62,6 +67,7 @@ function DoctorDashboard() {
   const [historyPatient, setHistoryPatient] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [startingConsultationId, setStartingConsultationId] = useState(null);
   const [loadingHistoryId, setLoadingHistoryId] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const dropdownRef = useRef(null);
@@ -101,7 +107,9 @@ function DoctorDashboard() {
     };
     fetchData();
 
-    socketRef.current = io(SOCKET_URL);
+    socketRef.current = io(SOCKET_URL, {
+      auth: { token: localStorage.getItem("token") },
+    });
     socketRef.current.emit("join_room", user.id);
 
     socketRef.current.on("receive_message", (data) => {
@@ -111,6 +119,10 @@ function DoctorDashboard() {
           [data.sender]: (prev[data.sender] || 0) + 1,
         }));
       }
+    });
+
+    socketRef.current.on("consultation:status", (payload) => {
+      setAppointments((prev) => applyConsultationStatusUpdate(prev, payload));
     });
 
     const handleClickOutside = (e) => {
@@ -175,6 +187,33 @@ function DoctorDashboard() {
       );
     } finally {
       setLoadingHistoryId(null);
+    }
+  };
+
+  const handleStartConsultation = async (appointmentId) => {
+    try {
+      setStartingConsultationId(appointmentId);
+      const res = await api.post(`/appointments/${appointmentId}/consultation/start`);
+      const updated = res.data?.appointment;
+      if (updated) {
+        setAppointments((prev) =>
+          applyConsultationStatusUpdate(prev, {
+            appointmentId,
+            consultationStatus: updated.consultationStatus,
+            consultationStartedAt: updated.consultationStartedAt,
+          })
+        );
+      }
+      navigate(`/consultation/${appointmentId}`);
+    } catch (err) {
+      console.error("Error starting consultation", err);
+      showToast(
+        err.response?.data?.message || "Could not start video consultation.",
+        "error",
+        "Video Consultation"
+      );
+    } finally {
+      setStartingConsultationId(null);
     }
   };
 
@@ -538,6 +577,26 @@ function DoctorDashboard() {
                         >
                           {badge.label}
                         </span>
+                        {a.status === "approved" && (() => {
+                          const cMeta =
+                            CONSULTATION_STATUS_META[a.consultationStatus || "scheduled"] ||
+                            CONSULTATION_STATUS_META.scheduled;
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold text-[11px] border ${cMeta.pill}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${cMeta.dot} ${
+                                  a.consultationStatus === "waiting" ||
+                                  a.consultationStatus === "in_progress"
+                                    ? "animate-pulse"
+                                    : ""
+                                }`}
+                              />
+                              Video: {cMeta.label}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2.5 text-xs">
@@ -560,6 +619,36 @@ function DoctorDashboard() {
                     <div className="flex flex-wrap gap-2.5 items-center">
                       {a.status === "approved" && (
                         <>
+                          {a.consultationStatus === "completed" ? (
+                            <span className="px-3.5 py-2 rounded-xl bg-[#EFEAE0] text-[#5A625C] border border-[#D4CCC0] text-xs font-semibold inline-flex items-center gap-1.5">
+                              <Video size={14} />
+                              <span>Call Completed</span>
+                            </span>
+                          ) : (
+                            <button
+                              disabled={startingConsultationId === a._id}
+                              onClick={() => handleStartConsultation(a._id)}
+                              className="px-4 py-2 rounded-xl bg-[#1E6B45] hover:bg-[#165235] text-white disabled:opacity-60 text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition shadow-sm"
+                            >
+                              {startingConsultationId === a._id ? (
+                                <>
+                                  <Loader2 size={14} className="animate-spin" />
+                                  <span>Starting...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Video size={14} />
+                                  <span>
+                                    {a.consultationStatus === "waiting" ||
+                                    a.consultationStatus === "in_progress"
+                                      ? "Join / Resume Call"
+                                      : "Start Consultation"}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
                           <button
                             onClick={async () => {
                               setChatPatient(a.patient);

@@ -3,6 +3,7 @@ const Appointment = require("../models/Appointment");
 const User = require("../models/User");
 const PDFDocument = require("pdfkit");
 const { normalizeTimeSlot, checkDateAvailability } = require("../utils/scheduleHelper");
+const { getIceServers } = require("../utils/iceConfig");
 
 exports.bookAppointment = async (req, res) => {
   try {
@@ -112,7 +113,7 @@ exports.getAppointmentsByUser = async (req, res) => {
     const appointments = await Appointment.find({
       $or: [{ patient: userId }, { doctor: userId }]
     })
-      .populate("patient doctor", "name email role")
+      .populate("patient doctor", "name email role specialization profilePicture degreeQualification workingExperience")
       .sort({ createdAt: -1, _id: -1 });
 
     res.json({ appointments });
@@ -251,5 +252,145 @@ exports.getPatientHistory = async (req, res) => {
     res.json({ history });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+// GET CONSULTATION DETAILS & ICE SERVERS (Authorized Doctor or Patient only)
+exports.getConsultationDetails = async (req, res) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id).populate(
+      "patient doctor",
+      "name email role specialization profilePicture degreeQualification workingExperience"
+    );
+
+    if (!appointment) {
+      return res.status(404).json({ message: "Appointment not found." });
+    }
+
+    const userId = String(req.user.id);
+    const isParticipant =
+      String(appointment.patient?._id) === userId ||
+      String(appointment.doctor?._id) === userId;
+
+    if (!isParticipant) {
+      return res.status(403).json({ message: "You are not authorized to access this consultation." });
+    }
+
+    if (appointment.status !== "approved") {
+      return res.status(400).json({
+        message: "Video consultation is only available for approved appointments."
+      });
+    }
+
+    res.json({
+      appointment,
+      iceServers: getIceServers()
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Error loading consultation", error: err.message });
+  }
+};
+
+// DOCTOR STARTS CONSULTATION
+exports.startConsultation = async (req, res) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id).populate(
+      "patient doctor",
+      "name email role specialization profilePicture degreeQualification workingExperience"
+    );
+
+    if (!appointment) {
+      return res.status(404).json({ message: "Appointment not found." });
+    }
+
+    if (req.user.role !== "doctor" || String(appointment.doctor?._id) !== String(req.user.id)) {
+      return res.status(403).json({ message: "Only the assigned doctor can start this consultation." });
+    }
+
+    if (appointment.status !== "approved") {
+      return res.status(400).json({ message: "Only approved appointments can start video consultations." });
+    }
+
+    if (appointment.consultationStatus === "completed") {
+      return res.status(400).json({ message: "This consultation has already been completed." });
+    }
+
+    if (appointment.consultationStatus === "scheduled") {
+      appointment.consultationStatus = "waiting";
+    }
+    if (!appointment.consultationStartedAt) {
+      appointment.consultationStartedAt = new Date();
+    }
+    await appointment.save();
+
+    const io = req.app.get("io");
+    if (io) {
+      const payload = {
+        appointmentId: String(appointment._id),
+        consultationStatus: appointment.consultationStatus,
+        consultationStartedAt: appointment.consultationStartedAt
+      };
+      io.to(String(appointment.patient._id)).emit("consultation:status", payload);
+      io.to(String(appointment.doctor._id)).emit("consultation:status", payload);
+      io.to(`consultation:${appointment._id}`).emit("consultation:status", payload);
+    }
+
+    res.json({
+      message: "Consultation started. Patient can now join.",
+      appointment
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Error starting consultation", error: err.message });
+  }
+};
+
+// END CONSULTATION (Marks consultation as completed)
+exports.endConsultation = async (req, res) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id).populate(
+      "patient doctor",
+      "name email role specialization profilePicture"
+    );
+
+    if (!appointment) {
+      return res.status(404).json({ message: "Appointment not found." });
+    }
+
+    const userId = String(req.user.id);
+    const isDoctor = String(appointment.doctor?._id) === userId;
+    const isPatient = String(appointment.patient?._id) === userId;
+
+    if (!isDoctor && !isPatient) {
+      return res.status(403).json({ message: "You are not authorized to end this consultation." });
+    }
+
+    if (req.user.role !== "doctor") {
+      return res.status(403).json({ message: "Only the doctor can mark a consultation as completed." });
+    }
+
+    if (appointment.consultationStatus !== "completed") {
+      appointment.consultationStatus = "completed";
+      appointment.consultationEndedAt = new Date();
+      await appointment.save();
+    }
+
+    const io = req.app.get("io");
+    if (io) {
+      const payload = {
+        appointmentId: String(appointment._id),
+        consultationStatus: "completed",
+        consultationEndedAt: appointment.consultationEndedAt
+      };
+      io.to(String(appointment.patient._id)).emit("consultation:status", payload);
+      io.to(String(appointment.doctor._id)).emit("consultation:status", payload);
+      io.to(`consultation:${appointment._id}`).emit("consultation:ended", payload);
+    }
+
+    res.json({
+      message: "Consultation marked as completed.",
+      appointment
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Error ending consultation", error: err.message });
   }
 };

@@ -17,7 +17,9 @@ function ChatBox({ currentUser, receiver, onClose }) {
     const { showToast } = useToast();
 
     useEffect(() => {
-        const newSocket = io(SOCKET_URL);
+        const newSocket = io(SOCKET_URL, {
+            auth: { token: localStorage.getItem("token") },
+        });
         setSocket(newSocket);
 
         newSocket.emit("join_room", currentUser.id);

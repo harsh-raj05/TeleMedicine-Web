@@ -14,7 +14,8 @@ import {
   CheckCircle2,
   Hourglass,
   XCircle,
-  Stethoscope
+  Stethoscope,
+  Video
 } from "lucide-react";
 import io from "socket.io-client";
 import api from "../services/api";
@@ -23,6 +24,10 @@ import ChatBox from "../components/ChatBox";
 import WaitNotice from "../components/WaitNotice";
 import { useToast } from "../context/ToastContext";
 import { sortAppointmentsLatestFirst } from "../utils/sortAppointments";
+import {
+  CONSULTATION_STATUS_META,
+  applyConsultationStatusUpdate,
+} from "../utils/consultationStatus";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "https://telemedicine-web.onrender.com";
 
@@ -101,7 +106,9 @@ function PatientDashboard() {
     fetchAppointments();
     fetchUnreadCounts();
 
-    socketRef.current = io(SOCKET_URL);
+    socketRef.current = io(SOCKET_URL, {
+      auth: { token: localStorage.getItem("token") },
+    });
     socketRef.current.emit("join_room", user.id);
 
     socketRef.current.on("receive_message", (data) => {
@@ -110,6 +117,19 @@ function PatientDashboard() {
           ...prev,
           [data.sender]: (prev[data.sender] || 0) + 1,
         }));
+      }
+    });
+
+    socketRef.current.on("consultation:status", (payload) => {
+      setAppointments((prev) => applyConsultationStatusUpdate(prev, payload));
+      if (payload?.consultationStatus === "waiting") {
+        showToast(
+          "Your doctor has started the video consultation. Join when ready.",
+          "success",
+          "Consultation Ready"
+        );
+      } else if (payload?.consultationStatus === "completed") {
+        showToast("Your video consultation has ended.", "info", "Consultation Completed");
       }
     });
 
@@ -396,6 +416,26 @@ function PatientDashboard() {
                           <BadgeIcon size={13} />
                           {badge.label}
                         </span>
+                        {a.status === "approved" && (() => {
+                          const cMeta =
+                            CONSULTATION_STATUS_META[a.consultationStatus || "scheduled"] ||
+                            CONSULTATION_STATUS_META.scheduled;
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${cMeta.pill}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${cMeta.dot} ${
+                                  a.consultationStatus === "waiting" ||
+                                  a.consultationStatus === "in_progress"
+                                    ? "animate-pulse"
+                                    : ""
+                                }`}
+                              />
+                              Call: {cMeta.label}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -476,6 +516,34 @@ function PatientDashboard() {
                     {/* Approved Actions */}
                     {a.status === "approved" && (
                       <div className="mt-5 pt-4 border-t border-[#EFEAE0] flex flex-wrap gap-3 items-center">
+                        {a.consultationStatus === "completed" ? (
+                          <button
+                            onClick={() => navigate(`/consultation/${a._id}`)}
+                            className="cursor-pointer inline-flex items-center gap-2 bg-[#EFEAE0] hover:bg-[#E4DDD0] text-[#5A625C] border border-[#D4CCC0] px-4 py-2 rounded-xl text-xs font-semibold transition"
+                          >
+                            <Video size={15} />
+                            <span>Consultation Ended</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => navigate(`/consultation/${a._id}`)}
+                            className={`cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition shadow-sm ${
+                              a.consultationStatus === "waiting" ||
+                              a.consultationStatus === "in_progress"
+                                ? "bg-[#1E6B45] hover:bg-[#165235] text-white"
+                                : "bg-[#FAF0EC] hover:bg-[#F5E1D9] text-[#9E492D] border border-[#E9CEC3]"
+                            }`}
+                          >
+                            <Video size={15} />
+                            <span>
+                              {a.consultationStatus === "waiting" ||
+                              a.consultationStatus === "in_progress"
+                                ? "Join Video Consultation (Live)"
+                                : "Join Video Consultation"}
+                            </span>
+                          </button>
+                        )}
+
                         <button
                           onClick={() => openChat(a.doctor)}
                           className="relative cursor-pointer inline-flex items-center gap-2 bg-[#12372A] hover:bg-[#0B241B] text-[#FAF8F4] px-4 py-2 rounded-xl text-xs font-semibold transition shadow-sm"

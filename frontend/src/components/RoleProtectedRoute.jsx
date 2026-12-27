@@ -1,10 +1,9 @@
 import { Navigate } from "react-router-dom";
 
-function RoleProtectedRoute({ children, allowedRole }) {
+function RoleProtectedRoute({ children, allowedRole, allowedRoles }) {
   const token = localStorage.getItem("token");
   const userData = localStorage.getItem("user");
 
-  // If no token OR no user → redirect to login
   if (!token || !userData) {
     return <Navigate to="/" replace />;
   }
@@ -14,13 +13,17 @@ function RoleProtectedRoute({ children, allowedRole }) {
   try {
     user = JSON.parse(userData);
   } catch {
-    // If JSON parse fails → force logout
     localStorage.clear();
     return <Navigate to="/" replace />;
   }
 
-  // ROLE CHECK (critical)
-  if (user.role !== allowedRole) {
+  const permittedRoles = Array.isArray(allowedRoles)
+    ? allowedRoles
+    : allowedRole
+    ? [allowedRole]
+    : [];
+
+  if (permittedRoles.length > 0 && !permittedRoles.includes(user.role)) {
     return <Navigate to="/" replace />;
   }
 
