@@ -2,7 +2,7 @@
 
 # 🩺 TeleHealth Connect — Virtual Care & Telemedicine Platform
 
-**Telemedicine Access for Rural Healthcare (Nabha)** is a full-stack virtual healthcare platform enabling patients to consult verified doctors remotely through smart slot-based appointment booking, real-time **WebRTC peer-to-peer video consultations**, live **Socket.IO messaging**, digital **PDF prescriptions**, and an **Admin credential-verification & governance portal**.
+**TeleHealth Connect** is a full-stack virtual healthcare platform enabling patients to consult verified doctors remotely through smart slot-based appointment booking, real-time **WebRTC peer-to-peer video consultations**, live **Socket.IO messaging**, digital **PDF prescriptions**, and an **Admin credential-verification & governance portal**.
 
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=12372A)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-7.2-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
@@ -93,14 +93,17 @@ sequenceDiagram
     API-->>D: Emit "consultation:ready" (initiatorId = doctorId)
     API-->>P: Emit "consultation:ready" (initiatorId = doctorId)
 
-    D->>API: "consultation:offer" (SDP Offer)
-    API-->>P: Relay "consultation:offer"
-    P->>API: "consultation:answer" (SDP Answer)
-    API-->>D: Relay "consultation:answer"
-    D<-->API: Exchange "consultation:ice-candidate"
-    API<-->P: Exchange "consultation:ice-candidate"
+    D->>API: consultation:offer (SDP Offer)
+    API-->>P: Relay consultation:offer
+    P->>API: consultation:answer (SDP Answer)
+    API-->>D: Relay consultation:answer
+    D->>API: consultation:ice-candidate
+    API-->>P: Relay ICE candidate
+    P->>API: consultation:ice-candidate
+    API-->>D: Relay ICE candidate
 
-    D<==>P: Encrypted P2P Audio & Video Streams (WebRTC)
+    D->>P: Encrypted P2P Audio & Video Streams (WebRTC)
+    P-->>D: Encrypted P2P Audio & Video Streams (WebRTC)
 
     D->>API: POST /api/appointments/:id/consultation/end
     API->>DB: status = "completed", consultationEndedAt
